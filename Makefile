@@ -1,10 +1,8 @@
-PYTHON ?= python3
-BUNDLE ?= Games_RO/44444
-.PHONY: all desktop check clean
-all: desktop
-desktop:
-	bash tools/build_emulator.sh
+all:
+	sh build.sh
 check:
-	$(PYTHON) -m unittest discover -s tests -p 'test_emulator*.py'
+	cc -Wall -Wextra -Werror -Isrc tests/ro_test.c src/ro.c -o /tmp/q2-zuma-ro-test
+	/tmp/q2-zuma-ro-test
 clean:
-	rm -rf build
+	rm -rf build dist
+.PHONY: all check clean

@@ -1,11 +1,13 @@
-name: Emulator launcher tests
-on:
-  push:
-    branches: [main]
-  pull_request:
+name: Native Zuma build
+on: [push, pull_request]
 jobs:
-  test:
+  build:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - run: make check
+      - run: sudo apt-get update && sudo apt-get install -y clang lld gcc make python3 zip
+      - run: make check && make
+      - uses: actions/upload-artifact@v6
+        with:
+          name: q2-zuma
+          path: dist/q2-zuma.zip
