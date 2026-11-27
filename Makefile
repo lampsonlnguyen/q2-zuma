@@ -18,7 +18,11 @@ $(CARD)/q2app: q2app
 $(CARD)/LICENSE.txt: LICENSE
 	mkdir -p $(@D)
 	cp $< $@
-dist/q2-zuma.zip: $(CARD)/q2-zuma $(CARD)/q2app $(CARD)/LICENSE.txt
+$(CARD)/%.png: %.png
+	mkdir -p $(@D)
+	cp $< $@
+
+dist/q2-zuma.zip: $(CARD)/q2-zuma $(CARD)/q2app $(CARD)/LICENSE.txt $(CARD)/icon.png $(CARD)/icon-40.png $(CARD)/pane.png
 	cd dist && zip -q q2-zuma.zip $(patsubst dist/%,%,$^)
 build/check: tests/check.c src/app.c src/app.h
 	mkdir -p $(@D)

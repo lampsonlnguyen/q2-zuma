@@ -19,6 +19,12 @@ jobs:
       - name: Verify package
         run: |
           unzip -t dist/q2-zuma.zip
+          for icon in icon.png icon-40.png pane.png; do
+            unzip -Z1 dist/q2-zuma.zip | grep -Fx ".zuma/$icon"
+          done
+          file dist/.zuma/icon.png | grep -F '52 x 52'
+          file dist/.zuma/icon-40.png | grep -F '40 x 40'
+          file dist/.zuma/pane.png | grep -F '96 x 96'
           unzip -p dist/q2-zuma.zip .zuma/q2app | grep -Fx 'game=1'
           file dist/.zuma/q2-zuma | grep -E 'ELF 32-bit LSB.*MIPS'
       - uses: actions/upload-artifact@v6
