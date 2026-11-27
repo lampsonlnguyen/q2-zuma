@@ -206,31 +206,79 @@ static void load_marbles(Zip *z){
  logf_("Original frog: %s; skull: %s",frog_ready?"loaded":"unavailable",skull_ready?"loaded":"unavailable");
  logf_("Original marble frames: %s",marble_ready?"loaded":"unavailable");
 }
+/* Bounded rendering caches: 60 scaled marbles, 7 skull poses and
+ * eight recently used frog orientations. All source art remains in the IPG. */
+#define ROT_SIDE 95
+#define ROT_SLOTS 8
+#define ROT_STEPS 200
+typedef struct {const uint32_t *source;int angle;unsigned age;uint32_t px[ROT_SIDE*ROT_SIDE];} RotCache;
+static RotCache rotations[ROT_SLOTS];
+static unsigned rotation_age;
+static uint32_t scaled_marbles[6][10][20*20];
+static uint32_t shadow_px[19*19];
 static unsigned roll_frame;
-static void marble_shadow(int x,int y){
- disc(x+2,y+4,9,0x000000,45);
- disc(x+2,y+4,7,0x000000,35);
+static inline void pixel(int x,int y,uint32_t v,unsigned alpha){
+ if(!alpha||x<clip_x0||x>=clip_x1||y<clip_y0||y>=clip_y1)return;
+ uint32_t *d=fb+y*VIEW_W+x;
+ if(alpha>=256){*d=v;return;}
+ uint32_t rb=((v&0xff00ffu)*alpha+(*d&0xff00ffu)*(256-alpha))>>8&0xff00ffu;
+ uint32_t g=((v&0xff00u)*alpha+(*d&0xff00u)*(256-alpha))>>8&0xff00u;
+ *d=rb|g;
 }
+static void rgba_blit(const uint32_t *src,int w,int h,int x,int y){
+ int x0=clampi(clip_x0-x,0,w),x1=clampi(clip_x1-x,0,w);
+ int y0=clampi(clip_y0-y,0,h),y1=clampi(clip_y1-y,0,h);
+ for(int yy=y0;yy<y1;yy++){
+  const uint32_t *s=src+yy*w;
+  uint32_t *d=fb+(y+yy)*VIEW_W+x+x0;
+  for(int xx=x0;xx<x1;xx++,d++){
+   uint32_t v=s[xx];unsigned alpha=v>>24;
+   if(!alpha)continue;
+   if(alpha==255){*d=v;continue;}
+   uint32_t rb=((v&0xff00ffu)*alpha+(*d&0xff00ffu)*(256-alpha))>>8&0xff00ffu;
+   uint32_t g=((v&0xff00u)*alpha+(*d&0xff00u)*(256-alpha))>>8&0xff00u;
+   *d=rb|g;
+  }
+ }
+}
+static void render_cache_init(void){
+ for(int c=0;c<6;c++)for(int f=0;f<10;f++)
+  for(int y=0;y<20;y++)for(int x=0;x<20;x++)
+   scaled_marbles[c][f][y*20+x]=marble_frames[c][f][(y*17/20)*17+x*17/20];
+ for(int y=-9;y<=9;y++)for(int x=-9;x<=9;x++){
+  int d=x*x+y*y;
+  shadow_px[(y+9)*19+x+9]=(uint32_t)(d<=49?74:d<=81?45:0)<<24;
+ }
+}
+static void marble_shadow(int x,int y){rgba_blit(shadow_px,19,19,x-7,y-5);}
 static void marble(int x,int y,int c){
- if(!marble_ready)return;
- const uint32_t *src=marble_frames[c][roll_frame%10];
- for(int yy=0;yy<20;yy++)for(int xx=0;xx<20;xx++){
-  uint32_t v=src[(yy*17/20)*17+xx*17/20];
-  unsigned alpha=v>>24;
-  if(alpha)rect(x+xx-10,y+yy-10,1,1,v,(int)(alpha+(alpha==255)));
- }
+ if(marble_ready&&c>=0&&c<6)rgba_blit(scaled_marbles[c][roll_frame%10],20,20,x-10,y-10);
 }
-/* Inverse-map the original sprite around its centre. Source mouth faces down. */
 static void rotated_art(const uint32_t *src,int size,int cx,int cy,float angle){
- float cs=fcos(angle),sn=fsin(angle);
- int radius=size*9/10;
- for(int y=-radius;y<=radius;y++)for(int x=-radius;x<=radius;x++){
-  int sx=(int)((cs*x+sn*y)/1.2f+size*0.5f);
-  int sy=(int)((-sn*x+cs*y)/1.2f+size*0.5f);
-  if(sx<0||sy<0||sx>=size||sy>=size)continue;
-  uint32_t v=src[sy*size+sx];unsigned alpha=v>>24;
-  if(alpha)rect(cx+x,cy+y,1,1,v,(int)(alpha+(alpha==255)));
+ int key=(int)(wrap_pi(angle)*ROT_STEPS/TAU+ROT_STEPS+0.5f)%ROT_STEPS;
+ RotCache *slot=&rotations[0];
+ for(int i=0;i<ROT_SLOTS;i++){
+  RotCache *r=&rotations[i];
+  if(r->source==src&&r->angle==key){slot=r;goto draw;}
+  if(!r->source||(slot->source&&r->age<slot->age))slot=r;
  }
+ {
+  float theta=key*TAU/ROT_STEPS,cs=fcos(theta)/1.2f,sn=fsin(theta)/1.2f;
+  int radius=size*9/10,side=radius*2+1;
+  memset(slot->px,0,(unsigned)(side*side)*sizeof(uint32_t));
+  for(int y=-radius;y<=radius;y++){
+   float sx=cs*(-radius)+sn*y+size*0.5f;
+   float sy=-sn*(-radius)+cs*y+size*0.5f;
+   for(int x=-radius;x<=radius;x++,sx+=cs,sy-=sn){
+    int ix=(int)sx,iy=(int)sy;
+    if(ix>=0&&iy>=0&&ix<size&&iy<size)slot->px[(y+radius)*side+x+radius]=src[iy*size+ix];
+   }
+  }
+  slot->source=src;slot->angle=key;
+ }
+ draw:
+ slot->age=++rotation_age;
+ {int radius=size*9/10;rgba_blit(slot->px,2*radius+1,2*radius+1,cx-radius,cy-radius);}
 }
 /* Power-up rules are native approximations; art is read from the IPG. */
 enum { NORMAL, SLOW, REVERSE, ACCURACY, BOMB };
@@ -255,7 +303,7 @@ static void update_bursts(float dt){for(int i=0;i<32;i++)if(bursts[i].age>0){bur
 static void draw_special(const uint32_t *src,int size,int cx,int cy){
  for(int y=0;y<size;y++)for(int x=0;x<size;x++){
   uint32_t v=src[y*size+x];unsigned alpha=v>>24;
-  if(alpha)rect(cx+x-size/2,cy+y-size/2,1,1,v,(int)(alpha+(alpha==255)));
+  if(alpha)pixel(cx+x-size/2,cy+y-size/2,v,alpha+(alpha==255));
  }
 }
 static void draw_bursts(void){
@@ -319,7 +367,7 @@ static int load_hud(Zip *z){
 static void hud_blit(const uint32_t *src,int w,int h,int x,int y,int dw,int dh,int clipw){
  for(int yy=0;yy<dh;yy++)for(int xx=0;xx<dw&&xx<clipw;xx++){
   uint32_t v=src[(yy*h/dh)*w+xx*w/dw];unsigned alpha=v>>24;
-  if(alpha)rect(x+xx,y+yy,1,1,v,(int)(alpha+(alpha==255)));
+  if(alpha)pixel(x+xx,y+yy,v,alpha+(alpha==255));
  }
 }
 static void number_alpha(unsigned n,int x,int y,int opacity){
@@ -327,7 +375,7 @@ static void number_alpha(unsigned n,int x,int y,int opacity){
  do{d[k++]=n%10;n/=10;}while(n&&k<10);
  while(k){const Digit *g=&digits[d[--k]];int w=(int)(g->w+2)/3;for(int yy=0;yy<12;yy++)for(int xx=0;xx<w;xx++){
  uint32_t v=g->px[(yy*3)*g->w+xx*g->w/w];unsigned alpha=v>>24;
- if(alpha)rect(x+xx,y+yy,1,1,v,(int)((alpha+(alpha==255))*opacity/256));
+ if(alpha)pixel(x+xx,y+yy,v,(alpha+(alpha==255))*opacity/256);
  }x+=w+1;}
 }
 static void number(unsigned n,int x,int y){number_alpha(n,x,y,256);}
@@ -518,7 +566,7 @@ int game_main(void){
  load_marbles(z);
  if(!marble_ready||!frog_ready||!skull_ready){message("ZUMA","Original gameplay graphics could not be loaded. See zuma.log.");wait_key();zip_close(z);return 1;}
  if(!load_hud(z)){message("ZUMA","Original HUD resources unavailable. See zuma.log.");wait_key();zip_close(z);return 1;}
- load_special(z);
+ render_cache_init();load_special(z);
  settings_load();load_effects(z);
  if(!menu_load(z)){message("ZUMA","Original menu resources unavailable. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
  Progress progress=progress_load();
@@ -546,7 +594,10 @@ int game_main(void){
   int loaded=(int)random_color(),next=(int)random_color(),shot=0,sc=0,paused=0;
   float angle=0;P projectile={0,0},vel={0,0};
   uint64_t last=now_us();
+  unsigned frames=0,late_frames=0,max_frame=0;
+  uint64_t stats_start=last;
   while(!quit_asked()){
+   uint64_t frame_start=now_us();
    int k,a,b,c;
    while(next_event(&k,&a,&b,&c)){
     if(k=='w')angle-=a*TAU/200;
@@ -713,7 +764,17 @@ int game_main(void){
    hud(score,(unsigned)level,progress.lives,remaining_total,budget*tracks);
    if(stage_age<0.45f)darken((int)(220*(1-stage_age/0.45f)));
    if(paused)darken(120);
-   present(fb);sleep_us(25000);
+   present(fb);
+   uint64_t frame_end=now_us();
+   unsigned work=frame_end>=frame_start&&frame_end-frame_start<1000000u?(unsigned)(frame_end-frame_start):1000000u;
+   if(work>max_frame)max_frame=work;
+   if(work>25000u)late_frames++;
+   frames++;
+   if(frame_end-stats_start>=5000000u){
+    logf_("Render stats: %u frames, %u over 25ms, max %u us",frames,late_frames,max_frame);
+    frames=late_frames=max_frame=0;stats_start=frame_end;
+   }
+   if(work<25000u)sleep_us(25000u-work);
   }
   if(retry)level--;
  }
