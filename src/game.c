@@ -7,11 +7,12 @@
 #define MAX_PATH 4096
 #define MAX_BALL 96
 typedef struct {float x,y;} P;
-static P path[MAX_PATH],frog;
-static int pn;
+static P path[2][MAX_PATH],frog;
+static int pn[2],tracks,active_track;
 static uint32_t bg[VIEW_W*VIEW_H];
 static unsigned seed=1234567;
-static unsigned random_color(void){seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed%5;}
+static unsigned stage_colors=5;
+static unsigned random_color(void){seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed%stage_colors;}
 static int le16s(const uint8_t *p){unsigned v=p[0]|((unsigned)p[1]<<8);return v>=32768?(int)v-65536:(int)v;}
 /* Original PCM effects converted once to the unsigned mono format of the
  * Challenger Deep mixer. Keep sample storage alive until all channels stop. */
@@ -64,57 +65,101 @@ static void release_effects(void){
  snd_stop_all();
  for(int i=0;i<EFFECT_COUNT;i++){free((void *)effects[i].data);effects[i]=(Sound){0};}
 }
-/* Only verified original resource mappings belong in this catalog. */
+/* aGML maps global background ID (path index + 5) to each archive's local plane. */
 typedef struct {const char *archive;unsigned background,track,metadata;} LevelDef;
-static const LevelDef levels[]={
- {"zuma_levels_0a.ro",1,3512,3563},
- {"zuma_levels_0a.ro",2,3518,3569},
+static const LevelDef maps[]={
+ {"zuma_levels_0a.ro",5,3500,3551},
+ {"zuma_levels_0a.ro",2,3501,3552},
+ {"zuma_levels_2a.ro",2,3502,3553},
+ {"zuma_levels_1a.ro",6,3503,3554},
+ {"zuma_levels_2a.ro",7,3504,3555},
+ {"zuma_levels_0a.ro",7,3505,3556},
+ {"zuma_levels_1a.ro",4,3506,3557},
+ {"zuma_levels_2a.ro",6,3507,3558},
  {"zuma_levels_0a.ro",3,3508,3559},
+ {"zuma_levels_2a.ro",5,3509,3560},
+ {"zuma_levels_1a.ro",5,3510,3561},
+ {"zuma_levels_1a.ro",7,3511,3562},
+ {"zuma_levels_0a.ro",1,3512,3563},
+ {"zuma_levels_2a.ro",3,3513,3564},
+ {"zuma_levels_0a.ro",4,3514,3565},
+ {"zuma_levels_1a.ro",1,3515,3566},
+ {"zuma_levels_2a.ro",1,3516,3567},
+ {"zuma_levels_2a.ro",4,3517,3568},
+ {"zuma_levels_0a.ro",6,3518,3569},
+ {"zuma_levels_1a.ro",2,3519,3570},
+ {"zuma_levels_1a.ro",3,3520,3571},
+ {"zuma_levels_final.ro",1,3521,3572}
 };
-#define LEVEL_COUNT (sizeof levels / sizeof levels[0])
+typedef struct {unsigned id,map,colors,initial,speed;} Stage;
+static Stage stages[80];
+static unsigned level_count;
+#define LEVEL_COUNT level_count
+static int load_catalog(Zip *z){
+ unsigned n=0;uint8_t *p=zip_read(z,"zuma_game.ro",&n);Resource config;
+ int ok=p&&ro_get(p,n,"aSET",3550,&config)&&config.size>=34+34;
+ if(ok){
+  for(unsigned off=34;off+34<=config.size&&level_count<80;off+=34){
+   const uint8_t *q=config.data+off;
+   unsigned id=le16(q),map=le16(q+2),initial=le16(q+4),speed=le16(q+8),colors=le16(q+12);
+   if(!id||map>=sizeof maps/sizeof maps[0]||colors<4||colors>6||initial<1||initial>30||speed<1||speed>100){ok=0;break;}
+   stages[level_count++]=(Stage){id,map,colors,initial,speed};
+  }
+ }
+ free(p);logf_("Adventure catalog: %u stages",level_count);
+ return ok&&level_count==76;
+}
 static int load(Zip *z,int level){
  if(level<0||(unsigned)level>=LEVEL_COUNT)return 0;
- const LevelDef *def=&levels[level];
+ const LevelDef *def=&maps[stages[level].map];
  unsigned n,m,w,h;uint32_t pal[256];const uint8_t *pix;Resource art,track,center;
  uint8_t *a=zip_read(z,def->archive,&n),*g=zip_read(z,"zuma_game.ro",&m);
  int ok=0;
  if(!a||!g)logf_("Level %d: missing archive member",level+1);
  else if(!ro_get(a,n,"aPLN",def->background,&art))logf_("Level %d: background resource missing",level+1);
  else if(!ro_plane(art,&w,&h,pal,&pix))logf_("Level %d: invalid background (%u bytes)",level+1,art.size);
- else if(w!=306||h!=221)logf_("Level %d: unexpected dimensions %u x %u",level+1,w,h);
+ else if(!((w==306&&h==221)||(w==320&&h==240)))logf_("Level %d: unexpected dimensions %u x %u",level+1,w,h);
  else if(!ro_get(g,m,"aLLL",def->track,&track))logf_("Level %d: path %u missing",level+1,def->track);
  else if(!ro_get(g,m,"aLLL",def->metadata,&center))logf_("Level %d: metadata %u missing",level+1,def->metadata);
  else if(center.size<4||track.size<8||track.size%4)logf_("Level %d: invalid metadata/path sizes %u/%u",level+1,center.size,track.size);
  else {ok=1;logf_("Level %d: background %u x %u, path %u bytes, metadata %u bytes",level+1,w,h,track.size,center.size);}
  if(ok){
   memset(bg,0,sizeof bg);
-  for(int y=0;y<265;y++)for(int x=0;x<367;x++)bg[(y+43)*VIEW_W+x+4]=pal[pix[(y*221/265)*306+x*306/367]];
-  frog=(P){le16s(center.data)*1.2f+4,le16s(center.data+2)*1.2f+43};
-  pn=0;
+  for(int y=0;y<265;y++)for(int x=0;x<367;x++)bg[(y+43)*VIEW_W+x+4]=pal[pix[(y*h/265)*w+x*w/367]];
+  frog=(P){le16s(center.data)*367.0f/w+4,le16s(center.data+2)*265.0f/h+43};
+  tracks=1;active_track=0;pn[0]=pn[1]=0;
   for(unsigned i=0;i+7<track.size;i+=4){
-   P p={le16s(track.data+i)*3.6f/256+4,le16s(track.data+i+2)*3.6f/256+43};
-   P q={le16s(track.data+i+4)*3.6f/256+4,le16s(track.data+i+6)*3.6f/256+43};
+   int ax=le16s(track.data+i),ay=le16s(track.data+i+2);
+   int bx=le16s(track.data+i+4),by=le16s(track.data+i+6);
+   /* Map 6 wraps the signed X coordinate outside the display. */
+   if(stages[level].map==6){if(ax<0&&ax<-30000)ax+=65536;if(bx<0&&bx<-30000)bx+=65536;}
+   P p={ax*3.0f/256*367/w+4,ay*3.0f/256*265/h+43};
+   P q={bx*3.0f/256*367/w+4,by*3.0f/256*265/h+43};
    float dx=q.x-p.x,dy=q.y-p.y;
    int steps=(int)(fsqrt(dx*dx+dy*dy)+0.5f);
-   if(steps>12){logf_("Level %d: path discontinuity at byte %u",level+1,i);ok=0;break;}
-   if(steps>MAX_PATH-pn){logf_("Level %d: path exceeds capacity",level+1);ok=0;break;}
-   for(int j=0;j<steps;j++)path[pn++]=(P){p.x+dx*j/steps,p.y+dy*j/steps};
+   if(steps>12){
+    if(tracks==2||pn[0]<300){ok=0;break;}
+    tracks=2;continue;
+   }
+   int t=tracks-1;
+   if(steps>MAX_PATH-pn[t]){ok=0;break;}
+   for(int j=0;j<steps;j++)path[t][pn[t]++]=(P){p.x+dx*j/steps,p.y+dy*j/steps};
   }
-  if(pn<300){logf_("Level %d: path too short (%d)",level+1,pn);ok=0;}
-  if(ok)logf_("Level %d: loaded %d path samples",level+1,pn);
+  for(int t=0;t<tracks;t++)if(pn[t]<300)ok=0;
+  logf_("Stage %u map %u: %d tracks, %d/%d samples, valid %d",stages[level].id,stages[level].map,tracks,pn[0],pn[1],ok);
  }
  free(a);free(g);return ok;
 }
-static P pos(float d){return path[clampi((int)d,0,pn-1)];}
-static uint32_t marble_frames[5][10][17*17];
+static P pos(float d){return path[active_track][clampi((int)d,0,pn[active_track]-1)];}
+static uint32_t marble_frames[6][10][17*17];
 static int marble_ready;
 static uint32_t frog_art[52*52],skull_art[44*44];
 static int frog_ready,skull_ready;
 static void load_marbles(Zip *z){
  unsigned n=0,w,h;uint8_t *p=zip_read(z,"zuma_game.ro",&n);Resource bank;
- static const unsigned base[]={100,125,200,150,175};
+ static const unsigned base[]={100,125,200,150,175,225};
  marble_ready=p&&ro_get(p,n,"aBST",9,&bank);
- for(unsigned c=0;c<5&&marble_ready;c++)for(unsigned f=0;f<10;f++)
+ for(unsigned c=0;c<6&&marble_ready;c++)for(unsigned f=0;f<10;f++)
   if(!ro_sprite(bank,base[c]+f,marble_frames[c][f],17*17,&w,&h)||w!=17||h!=17){marble_ready=0;break;}
  frog_ready=p&&ro_get(p,n,"aBST",11,&bank)&&ro_sprite(bank,347,frog_art,52*52,&w,&h)&&w==52&&h==52;
  skull_ready=p&&ro_get(p,n,"aBST",5,&bank)&&ro_sprite(bank,419,skull_art,44*44,&w,&h)&&w==44&&h==44;
@@ -225,17 +270,17 @@ static void number(unsigned n,int x,int y){
  do{d[k++]=n%10;n/=10;}while(n&&k<10);
  while(k){const Digit *g=&digits[d[--k]];int w=(int)(g->w+2)/3;hud_blit(g->px,(int)g->w,36,x,y,w,12,w);x+=w+1;}
 }
-static void hud(unsigned score,unsigned level,unsigned lives,int remaining){
+static void hud(unsigned score,unsigned level,unsigned lives,int remaining,int total){
  if(!hud_ready)return;
  /* Compose original assets within the Q2's rounded-corner safe area. */
  hud_blit(frame_art,320,25,52,12,271,25,271);
  number(score,75,18);
  hud_blit(level_art,75,38,176,17,25,13,25);
- number(level+1,203,18);
+ number(stages[level].id,203,18);
  if(lives==1)hud_blit(last_life_art,50,11,245,18,50,11,50);
  else for(unsigned i=0;i<lives&&i<3;i++)hud_blit(life_art,15,13,258+(int)i*15,18,13,11,13);
  hud_blit(meter_empty,50,13,125,34,125,7,125);
- hud_blit(meter_art,50,13,125,34,125,7,125*(40-clampi(remaining,0,40))/40);
+ hud_blit(meter_art,50,13,125,34,125,7,125*(total-clampi(remaining,0,total))/total);
 }
 /* Original menu button art: bank 2 contains separate labels and stone plates. */
 typedef struct {uint32_t plate[120*46],label[120*46];unsigned h;} MenuArt;
@@ -308,6 +353,7 @@ static void wait_key(void){while(!quit_asked()){int k,a,b,c;if(next_event(&k,&a,
 int game_main(void){
  Zip *z=zip_open("Zuma 1.0.ipg");
  if(!z){message("ZUMA","Put Zuma 1.0.ipg inside the .zuma folder.");wait_key();return 1;}
+ if(!load_catalog(z)){message("ZUMA","Invalid adventure configuration. See zuma.log.");wait_key();zip_close(z);return 1;}
  load_marbles(z);
  if(!marble_ready||!frog_ready||!skull_ready){message("ZUMA","Original gameplay graphics could not be loaded. See zuma.log.");wait_key();zip_close(z);return 1;}
  if(!load_hud(z)){message("ZUMA","Original HUD resources unavailable. See zuma.log.");wait_key();zip_close(z);return 1;}
@@ -322,12 +368,18 @@ int game_main(void){
   int retry=0;
   progress.level=(unsigned)level;progress.score=score;progress_save(progress);
   if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
-  unsigned char balls[MAX_BALL],power[MAX_BALL]={0};
+  stage_colors=stages[level].colors;
+  struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count,remaining;float head;unsigned spawned;} chains[2]={0};
+  int initial=(int)stages[level].initial;
+  int budget=40+(int)level/2;
+  for(int t=0;t<tracks;t++){
+   chains[t].count=initial;chains[t].remaining=budget;chains[t].head=initial*20;
+   for(int i=0;i<initial;i++)chains[t].balls[i]=(unsigned char)random_color();
+  }
   float slow=0,reverse=0,accuracy=0;
-  unsigned spawned=0;
-  memset(bursts,0,sizeof bursts);int count=14,remaining=40,loaded=(int)random_color(),next=(int)random_color(),shot=0,sc=0,paused=0;
-  float head=280,angle=0;P projectile={0,0},vel={0,0};
-  for(int i=0;i<count;i++)balls[i]=(unsigned char)random_color();
+  memset(bursts,0,sizeof bursts);
+  int loaded=(int)random_color(),next=(int)random_color(),shot=0,sc=0,paused=0;
+  float angle=0;P projectile={0,0},vel={0,0};
   uint64_t last=now_us();
   while(!quit_asked()){
    int k,a,b,c;
@@ -352,13 +404,24 @@ int game_main(void){
    if(!paused){
     update_bursts(dt);
     slow=clampf(slow-dt,0,5);reverse=clampf(reverse-dt,0,3);accuracy=clampf(accuracy-dt,0,5);
-    head=clampf(head+dt*(reverse>0?-32:slow>0?10:26),20,pn+20);
-    if(remaining&&count<MAX_BALL&&head-count*20>=20){balls[count]=(unsigned char)random_color();power[count]=(unsigned char)(power_ready&&++spawned%9==0?1+(seed%4):0);count++;remaining--;}
-    if(count&&head>=pn){effect(WARNING);if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);summary_screen(gameover_art,20,score);release_effects();zip_close(z);return 0;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
     if(shot){
      projectile.x+=vel.x*dt;projectile.y+=vel.y*dt;
      if(projectile.x<4||projectile.x>=371||projectile.y<43||projectile.y>=308)shot=0;
+    }
+    int lost=0,done=1;
+    for(active_track=0;active_track<tracks;active_track++){
+    struct Chain *chain=&chains[active_track];
+    unsigned char *balls=chain->balls,*power=chain->power;
+    int count=chain->count,remaining=chain->remaining;
+    float head=chain->head;
+    if(!count&&!remaining)continue;
+    float speed=20+stages[level].speed;
+    head=clampf(head+dt*(reverse>0?-32:slow>0?10:speed),20,pn[active_track]+20);
+    if(remaining&&count<MAX_BALL&&head-count*20>=20){balls[count]=(unsigned char)random_color();power[count]=(unsigned char)(power_ready&&++chain->spawned%9==0?1+(seed%4):0);count++;remaining--;}
+    if(count&&head>=pn[active_track]){lost=1;break;}
+    if(shot){
      for(int i=0;shot&&i<count;i++){
+      if(head-i*20<0)continue;
       P p=pos(head-i*20);float dx=p.x-projectile.x,dy=p.y-projectile.y;
       if(dx*dx+dy*dy>400)continue;
       shot=0;if(count==MAX_BALL)break;
@@ -397,13 +460,22 @@ int game_main(void){
       }
      }
     }
-    if(!count){if(!remaining){effect(CLEAR);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;progress_save(progress);logf_("Level %d cleared; score %u",level+1,score);summary_screen(complete_art,40,score);break;}head=20;power[0]=NORMAL;balls[count++]=(unsigned char)random_color();remaining--;}
+    if(!count&&remaining){head=20;power[0]=NORMAL;balls[count++]=(unsigned char)random_color();remaining--;}
+    chain->count=count;chain->remaining=remaining;chain->head=head;
+    if(count||remaining)done=0;
+    }
+    if(lost){effect(WARNING);if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);summary_screen(gameover_art,20,score);release_effects();zip_close(z);return 0;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
+    if(done){effect(CLEAR);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
    }
-   roll_frame=(unsigned)(head/2);
    memcpy(fb,bg,sizeof bg);
-   P end=pos(pn-1);
-   rotated_art(skull_art,44,(int)end.x,(int)end.y,0);
-   for(int i=count-1;i>=0;i--){P p=pos(head-i*20);marble((int)p.x,(int)p.y,balls[i]);if(power_ready&&power[i])draw_special(power_art[power[i]-1],17,(int)p.x,(int)p.y);}
+   int remaining_total=0;
+   for(active_track=0;active_track<tracks;active_track++){
+    struct Chain *chain=&chains[active_track];remaining_total+=chain->remaining;
+    roll_frame=(unsigned)(chain->head/2);
+    P end=pos(pn[active_track]-1);
+    rotated_art(skull_art,44,(int)end.x,(int)end.y,0);
+    for(int i=chain->count-1;i>=0;i--){float distance=chain->head-i*20;if(distance<0)continue;P p=pos(distance);marble((int)p.x,(int)p.y,chain->balls[i]);if(power_ready&&chain->power[i])draw_special(power_art[chain->power[i]-1],17,(int)p.x,(int)p.y);}
+   }
    int fx=(int)frog.x,fy=(int)frog.y;
    rotated_art(frog_art,52,fx,fy,angle-PI/2);
    marble(fx+(int)(fcos(angle)*19),fy+(int)(fsin(angle)*19),loaded);
@@ -413,7 +485,7 @@ int game_main(void){
    }
    draw_bursts();
    if(shot)marble((int)projectile.x,(int)projectile.y,sc);
-   hud(score,(unsigned)level,progress.lives,remaining);
+   hud(score,(unsigned)level,progress.lives,remaining_total,budget*tracks);
    if(paused)darken(120);
    present(fb);sleep_us(25000);
   }
