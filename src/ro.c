@@ -23,7 +23,7 @@ int ro_plane(Resource r,unsigned *w,unsigned *h,uint32_t pal[256],const uint8_t 
  if(!*w||!*h||*w>1024||*h>1024||r.size!=532+*w**h)return 0;
  for(unsigned i=0;i<256;i++){
   unsigned c=be16(r.data+20+i*2);
-  pal[i]=0xff000000u|(((c>>8)&15)*17<<16)|(((c>>4)&15)*17<<8)|(c&15)*17;
+  pal[i]=0xff000000u|(((c>>12)&15)*17<<16)|(((c>>8)&15)*17<<8)|((c>>4)&15)*17;
  }
  *pixels=r.data+532;return 1;
 }

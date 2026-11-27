@@ -13,6 +13,79 @@ static const uint32_t colors[]={0xd52b22,0x2784d8,0xe6c739,0x36a34d,0xa64bc2};
 static unsigned seed=1234567;
 static unsigned random_color(void){seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed%5;}
 static int le16s(const uint8_t *p){unsigned v=p[0]|((unsigned)p[1]<<8);return v>=32768?(int)v-65536:(int)v;}
+/* Original PCM effects converted once to the unsigned mono format of the
+ * Challenger Deep mixer. Keep sample storage alive until all channels stop. */
+enum { FIRE, SWAP, CLICK, MATCH, CLEAR, BUTTON, WARNING, EFFECT_COUNT };
+static Sound effects[EFFECT_COUNT];
+static unsigned le16(const uint8_t *p){return p[0]|((unsigned)p[1]<<8);}
+static unsigned le32(const uint8_t *p){return le16(p)|(le16(p+2)<<16);}
+static int pcm16(const uint8_t *p){unsigned v=le16(p);return v>=32768?(int)v-65536:(int)v;}
+static void load_effects(Zip *z){
+ static const char *names[]={
+ "audio/zuma_fireball1.wav","audio/zuma_ballswap.wav","audio/zuma_ballclick1.wav",
+ "audio/zuma_ballsdestroyed1.wav","audio/zuma_endoflevelpop1.wav",
+ "audio/zuma_button1.wav","audio/zuma_warning1.wav"};
+ for(int i=0;i<EFFECT_COUNT;i++){
+  unsigned n=0;uint8_t *p=zip_read(z,names[i],&n);
+  if(!p)continue;
+  unsigned rate=0,ch=0,bytes=0;const uint8_t *samples=0;
+  if(n>=12&&!memcmp(p,"RIFF",4)&&!memcmp(p+8,"WAVE",4)){
+   for(unsigned off=12;off<=n&&n-off>=8;){
+    unsigned len=le32(p+off+4);
+    if(len>n-off-8)break;
+    const uint8_t *q=p+off+8;
+    if(!memcmp(p+off,"fmt ",4)&&len>=16&&le16(q)==1&&le16(q+14)==16){
+     ch=le16(q+2);rate=le32(q+4);
+    }else if(!memcmp(p+off,"data",4)){samples=q;bytes=len;}
+    off+=8+len;
+    if(len&1){if(off==n)break;off++;}
+   }
+  }
+  if(samples&&(ch==1||ch==2)&&rate>=8000&&rate<=48000){
+   unsigned frames=bytes/(2*ch);
+   /* Mixer uses 16.16 positions; cap to 65535 samples. */
+   if(frames>0&&frames<=65535){
+    uint8_t *mono=malloc(frames);
+    if(mono){
+     for(unsigned j=0;j<frames;j++){
+      int v=pcm16(samples+j*2*ch);
+      if(ch==2)v=(v+pcm16(samples+j*4+2))/2;
+      mono[j]=(uint8_t)((v+32768)/256);
+     }
+     effects[i]=(Sound){mono,frames,rate};
+    }
+   }
+  }
+  free(p);
+ }
+}
+static void effect(int i){if(effects[i].data)snd_play(&effects[i],200,0,0);}
+static void release_effects(void){
+ snd_stop_all();
+ for(int i=0;i<EFFECT_COUNT;i++){free((void *)effects[i].data);effects[i]=(Sound){0};}
+}
+static int title_screen(Zip *z){
+ unsigned n=0;uint8_t *p=zip_read(z,"zuma_title.ro",&n);Resource r;
+ if(p&&ro_get(p,n,"aPLN",1,&r)&&r.size==532+320*240*2){
+  fill(0);
+  for(int y=0;y<240;y++)for(int x=0;x<320;x++){
+   const uint8_t *s=r.data+532+2*(y*320+x);
+   unsigned v=((unsigned)s[0]<<8)|s[1];
+   fb[(y+40)*VIEW_W+x+27]=(((v>>12)&15)*17<<16)|(((v>>8)&15)*17<<8)|(((v>>4)&15)*17);
+  }
+  present(fb);
+ }else message("ZUMA","Centre to start. Back to exit.");
+ free(p);
+ while(!quit_asked()){
+  int k,a,b,c;
+  if(next_event(&k,&a,&b,&c)&&k=='k'&&a){
+   if(b==K_RETURN)return 0;
+   if(b==K_CENTRE){effect(BUTTON);return 1;}
+  }
+  sleep_us(20000);
+ }
+ return 0;
+}
 static int load(Zip *z,int level){
  static const unsigned ids[]={3512,3518,3508};
  unsigned n,m,w,h;uint32_t pal[256];const uint8_t *pix;Resource art,track,center;
@@ -41,8 +114,10 @@ static void wait_key(void){while(!quit_asked()){int k,a,b,c;if(next_event(&k,&a,
 int game_main(void){
  Zip *z=zip_open("Zuma 1.0.ipg");
  if(!z){message("ZUMA","Put Zuma 1.0.ipg inside the .zuma folder.");wait_key();return 1;}
+ load_effects(z);
+ if(!title_screen(z)){release_effects();zip_close(z);return 0;}
  for(int level=0;level<3&&!quit_asked();level++){
-  if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();zip_close(z);return 1;}
+  if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
   unsigned char balls[MAX_BALL];int count=14,remaining=40,loaded=(int)random_color(),next=(int)random_color(),shot=0,sc=0,paused=0;
   float head=280,angle=0;P projectile={0,0},vel={0,0};
   for(int i=0;i<count;i++)balls[i]=(unsigned char)random_color();
@@ -52,10 +127,10 @@ int game_main(void){
    while(next_event(&k,&a,&b,&c)){
     if(k=='w')angle-=a*TAU/200;
     if(k=='k'&&a){
-     if(b==K_RETURN){if(paused){zip_close(z);return 0;}paused=1;}
+     if(b==K_RETURN){if(paused){release_effects();zip_close(z);return 0;}paused=1;}
      if(b==K_PLAY)paused=!paused;
-     if(b==K_PREV||b==K_NEXT){int t=loaded;loaded=next;next=t;}
-     if(b==K_CENTRE){if(paused)paused=0;else if(!shot){shot=1;projectile=frog;vel=(P){fcos(angle)*260,fsin(angle)*260};sc=loaded;loaded=next;next=(int)random_color();}}
+     if(b==K_PREV||b==K_NEXT){int t=loaded;loaded=next;next=t;effect(SWAP);}
+     if(b==K_CENTRE){if(paused)paused=0;else if(!shot){shot=1;projectile=frog;vel=(P){fcos(angle)*260,fsin(angle)*260};sc=loaded;loaded=next;next=(int)random_color();effect(FIRE);}}
     }
     if(k=='t'&&a=='d')angle=fatan2(c-frog.y,b-frog.x);
    }
@@ -64,7 +139,7 @@ int game_main(void){
    if(!paused){
     head+=dt*26;
     if(remaining&&count<MAX_BALL&&head-count*20>=20){balls[count++]=(unsigned char)random_color();remaining--;}
-    if(count&&head>=pn){message("ZUMA","Game over. Centre to exit.");wait_key();zip_close(z);return 0;}
+    if(count&&head>=pn){effect(WARNING);message("ZUMA","Game over. Centre to exit.");wait_key();release_effects();zip_close(z);return 0;}
     if(shot){
      projectile.x+=vel.x*dt;projectile.y+=vel.y*dt;
      if(projectile.x<4||projectile.x>=371||projectile.y<43||projectile.y>=308)shot=0;
@@ -72,12 +147,12 @@ int game_main(void){
       P p=pos(head-i*20);float dx=p.x-projectile.x,dy=p.y-projectile.y;
       if(dx*dx+dy*dy>400)continue;
       shot=0;if(count==MAX_BALL)break;
-      memmove(balls+i+1,balls+i,(unsigned)(count-i));balls[i]=(unsigned char)sc;count++;
+      memmove(balls+i+1,balls+i,(unsigned)(count-i));balls[i]=(unsigned char)sc;count++;effect(CLICK);
       int lo=i,hi=i;while(lo&&balls[lo-1]==sc)lo--;while(hi+1<count&&balls[hi+1]==sc)hi++;
-      if(hi-lo>=2){int n=hi-lo+1;memmove(balls+lo,balls+hi+1,(unsigned)(count-hi-1));count-=n;head=clampf(head-n*20,20,MAX_PATH);}
+      if(hi-lo>=2){effect(MATCH);int n=hi-lo+1;memmove(balls+lo,balls+hi+1,(unsigned)(count-hi-1));count-=n;head=clampf(head-n*20,20,MAX_PATH);}
      }
     }
-    if(!count){if(!remaining)break;head=20;balls[count++]=(unsigned char)random_color();remaining--;}
+    if(!count){if(!remaining){effect(CLEAR);break;}head=20;balls[count++]=(unsigned char)random_color();remaining--;}
    }
    memcpy(fb,bg,sizeof bg);
    for(int i=count-1;i>=0;i--){P p=pos(head-i*20);marble((int)p.x,(int)p.y,balls[i]);}
@@ -89,5 +164,5 @@ int game_main(void){
    present(fb);sleep_us(25000);
   }
  }
- zip_close(z);return 0;
+ release_effects();zip_close(z);return 0;
 }
