@@ -155,17 +155,55 @@ static void rotated_art(const uint32_t *src,int size,int cx,int cy,float angle){
   if(alpha)rect(cx+x,cy+y,1,1,v,(int)(alpha+(alpha==255)));
  }
 }
+/* Power-up rules are native approximations; art is read from the IPG. */
+enum { NORMAL, SLOW, REVERSE, ACCURACY, BOMB };
+static uint32_t power_art[4][17*17], burst_art[13][38*38];
+static int power_ready,burst_ready;
+static void load_special(Zip *z){
+ unsigned n=0,w,h;uint8_t *p=zip_read(z,"zuma_game.ro",&n);Resource bank;
+ static const unsigned ids[]={257,260,263,266};
+ power_ready=p&&ro_get(p,n,"aBST",9,&bank);
+ for(int i=0;i<4&&power_ready;i++)
+  if(!ro_sprite(bank,ids[i],power_art[i],17*17,&w,&h)||w!=17||h!=17)power_ready=0;
+ burst_ready=p&&ro_get(p,n,"aBST",10,&bank);
+ for(int i=0;i<13&&burst_ready;i++)
+  if(!ro_sprite(bank,332+i,burst_art[i],38*38,&w,&h)||w!=38||h!=38)burst_ready=0;
+ free(p);logf_("Power-up art: %d; burst art: %d",power_ready,burst_ready);
+}
+typedef struct {P p;float age;} Burst;
+static Burst bursts[32];
+static unsigned burst_cursor;
+static void spawn_burst(P p){bursts[burst_cursor++%32]=(Burst){p,0.001f};}
+static void update_bursts(float dt){for(int i=0;i<32;i++)if(bursts[i].age>0){bursts[i].age+=dt;if(bursts[i].age>=0.52f)bursts[i].age=0;}}
+static void draw_special(const uint32_t *src,int size,int cx,int cy){
+ for(int y=0;y<size;y++)for(int x=0;x<size;x++){
+  uint32_t v=src[y*size+x];unsigned alpha=v>>24;
+  if(alpha)rect(cx+x-size/2,cy+y-size/2,1,1,v,(int)(alpha+(alpha==255)));
+ }
+}
+static void draw_bursts(void){
+ if(!burst_ready)return;
+ for(int i=0;i<32;i++)if(bursts[i].age>0){
+  int f=clampi((int)(bursts[i].age*25),0,12);
+  draw_special(burst_art[f],38,(int)bursts[i].p.x,(int)bursts[i].p.y);
+ }
+}
 static void wait_key(void){while(!quit_asked()){int k,a,b,c;if(next_event(&k,&a,&b,&c)&&k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))return;sleep_us(20000);}}
 int game_main(void){
  Zip *z=zip_open("Zuma 1.0.ipg");
  if(!z){message("ZUMA","Put Zuma 1.0.ipg inside the .zuma folder.");wait_key();return 1;}
  load_marbles(z);
  if(!marble_ready||!frog_ready||!skull_ready){message("ZUMA","Original gameplay graphics could not be loaded. See zuma.log.");wait_key();zip_close(z);return 1;}
+ load_special(z);
  load_effects(z);
  if(!title_screen(z)){release_effects();zip_close(z);return 0;}
+ unsigned score=0;
  for(int level=0;level<3&&!quit_asked();level++){
   if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
-  unsigned char balls[MAX_BALL];int count=14,remaining=40,loaded=(int)random_color(),next=(int)random_color(),shot=0,sc=0,paused=0;
+  unsigned char balls[MAX_BALL],power[MAX_BALL]={0};
+  float slow=0,reverse=0,accuracy=0;
+  unsigned spawned=0;
+  memset(bursts,0,sizeof bursts);int count=14,remaining=40,loaded=(int)random_color(),next=(int)random_color(),shot=0,sc=0,paused=0;
   float head=280,angle=0;P projectile={0,0},vel={0,0};
   for(int i=0;i<count;i++)balls[i]=(unsigned char)random_color();
   uint64_t last=now_us();
@@ -188,9 +226,11 @@ int game_main(void){
    float dt=(float)us/1000000.0f;
    last=now;
    if(!paused){
-    head+=dt*26;
-    if(remaining&&count<MAX_BALL&&head-count*20>=20){balls[count++]=(unsigned char)random_color();remaining--;}
-    if(count&&head>=pn){effect(WARNING);message("ZUMA","Game over. Centre to exit.");wait_key();release_effects();zip_close(z);return 0;}
+    update_bursts(dt);
+    slow=clampf(slow-dt,0,5);reverse=clampf(reverse-dt,0,3);accuracy=clampf(accuracy-dt,0,5);
+    head=clampf(head+dt*(reverse>0?-32:slow>0?10:26),count*20,pn+20);
+    if(remaining&&count<MAX_BALL&&head-count*20>=20){balls[count]=(unsigned char)random_color();power[count]=(unsigned char)(power_ready&&++spawned%9==0?1+(seed%4):0);count++;remaining--;}
+    if(count&&head>=pn){logf_("Game over; score %u",score);effect(WARNING);message("ZUMA","Game over. Centre to exit.");wait_key();release_effects();zip_close(z);return 0;}
     if(shot){
      projectile.x+=vel.x*dt;projectile.y+=vel.y*dt;
      if(projectile.x<4||projectile.x>=371||projectile.y<43||projectile.y>=308)shot=0;
@@ -198,22 +238,56 @@ int game_main(void){
       P p=pos(head-i*20);float dx=p.x-projectile.x,dy=p.y-projectile.y;
       if(dx*dx+dy*dy>400)continue;
       shot=0;if(count==MAX_BALL)break;
-      memmove(balls+i+1,balls+i,(unsigned)(count-i));balls[i]=(unsigned char)sc;count++;effect(CLICK);
+      P ahead=pos(head-(i-1)*20),behind=pos(head-(i+1)*20);
+      float ax=ahead.x-projectile.x,ay=ahead.y-projectile.y,bx=behind.x-projectile.x,by=behind.y-projectile.y;
+      if(ax*ax+ay*ay>bx*bx+by*by)i++;
+      memmove(balls+i+1,balls+i,(unsigned)(count-i));
+      memmove(power+i+1,power+i,(unsigned)(count-i));
+      balls[i]=(unsigned char)sc;power[i]=NORMAL;count++;effect(CLICK);
       int lo=i,hi=i;while(lo&&balls[lo-1]==sc)lo--;while(hi+1<count&&balls[hi+1]==sc)hi++;
-      if(hi-lo>=2){effect(MATCH);int n=hi-lo+1;memmove(balls+lo,balls+hi+1,(unsigned)(count-hi-1));count-=n;head=clampf(head-n*20,20,MAX_PATH);}
+      unsigned combo=1;
+      while(hi-lo>=2){
+       effect(MATCH);
+       /* Expand bomb matches before removing the run. */
+       for(int j=lo;j<=hi;j++)if(power[j]==BOMB){
+        power[j]=NORMAL;
+        int left=clampi(j-2,0,count-1),right=clampi(j+2,0,count-1);
+        if(right>hi)hi=right;
+        if(left<lo){lo=left;j=lo-1;}
+       }
+       for(int j=lo;j<=hi;j++){
+        if(power[j]==SLOW)slow=5;
+        if(power[j]==REVERSE)reverse=3;
+        if(power[j]==ACCURACY)accuracy=5;
+        spawn_burst(pos(head-j*20));
+       }
+       int n=hi-lo+1;
+       score+=(unsigned)n*10*combo++;
+       memmove(balls+lo,balls+hi+1,(unsigned)(count-hi-1));
+       memmove(power+lo,power+hi+1,(unsigned)(count-hi-1));
+       count-=n;head=clampf(head-n*20,20,MAX_PATH);
+       if(lo==0||lo>=count||balls[lo-1]!=balls[lo])break;
+       int color=balls[lo];hi=lo;lo--;
+       while(lo&&balls[lo-1]==color)lo--;
+       while(hi+1<count&&balls[hi+1]==color)hi++;
+      }
      }
     }
-    if(!count){if(!remaining){effect(CLEAR);break;}head=20;balls[count++]=(unsigned char)random_color();remaining--;}
+    if(!count){if(!remaining){effect(CLEAR);logf_("Level %d cleared; score %u",level+1,score);break;}head=20;balls[count++]=(unsigned char)random_color();remaining--;}
    }
    roll_frame=(unsigned)(head/2);
    memcpy(fb,bg,sizeof bg);
    P end=pos(pn-1);
    rotated_art(skull_art,44,(int)end.x,(int)end.y,0);
-   for(int i=count-1;i>=0;i--){P p=pos(head-i*20);marble((int)p.x,(int)p.y,balls[i]);}
+   for(int i=count-1;i>=0;i--){P p=pos(head-i*20);marble((int)p.x,(int)p.y,balls[i]);if(power_ready&&power[i])draw_special(power_art[power[i]-1],17,(int)p.x,(int)p.y);}
    int fx=(int)frog.x,fy=(int)frog.y;
    rotated_art(frog_art,52,fx,fy,angle-PI/2);
    marble(fx+(int)(fcos(angle)*19),fy+(int)(fsin(angle)*19),loaded);
    marble(fx-(int)(fcos(angle)*19),fy-(int)(fsin(angle)*19),next);
+   if(accuracy>0){
+    for(int d=30;d<150;d+=12){int x=fx+(int)(fcos(angle)*d),y=fy+(int)(fsin(angle)*d);disc(x,y,1,0xffffff,200);}
+   }
+   draw_bursts();
    if(shot)marble((int)projectile.x,(int)projectile.y,sc);
    if(paused)darken(120);
    present(fb);sleep_us(25000);
