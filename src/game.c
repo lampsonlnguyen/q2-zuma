@@ -117,25 +117,42 @@ static int load(Zip *z,int level){
  free(a);free(g);return ok;
 }
 static P pos(float d){return path[clampi((int)d,0,pn-1)];}
-static uint32_t marble_frames[5][15][17*17];
+static uint32_t marble_frames[5][10][17*17];
 static int marble_ready;
+static uint32_t frog_art[52*52],skull_art[44*44];
+static int frog_ready,skull_ready;
 static void load_marbles(Zip *z){
  unsigned n=0,w,h;uint8_t *p=zip_read(z,"zuma_game.ro",&n);Resource bank;
  static const unsigned base[]={100,125,200,150,175};
  marble_ready=p&&ro_get(p,n,"aBST",9,&bank);
- for(unsigned c=0;c<5&&marble_ready;c++)for(unsigned f=0;f<15;f++)
+ for(unsigned c=0;c<5&&marble_ready;c++)for(unsigned f=0;f<10;f++)
   if(!ro_sprite(bank,base[c]+f,marble_frames[c][f],17*17,&w,&h)||w!=17||h!=17){marble_ready=0;break;}
+ frog_ready=p&&ro_get(p,n,"aBST",11,&bank)&&ro_sprite(bank,347,frog_art,52*52,&w,&h)&&w==52&&h==52;
+ skull_ready=p&&ro_get(p,n,"aBST",5,&bank)&&ro_sprite(bank,419,skull_art,44*44,&w,&h)&&w==44&&h==44;
  free(p);
+ logf_("Original frog: %s; skull: %s",frog_ready?"loaded":"unavailable",skull_ready?"loaded":"unavailable");
  logf_("Original marble frames: %s",marble_ready?"loaded":"unavailable");
 }
 static unsigned roll_frame;
 static void marble(int x,int y,int c){
  if(!marble_ready)return;
- const uint32_t *src=marble_frames[c][roll_frame%15];
+ const uint32_t *src=marble_frames[c][roll_frame%10];
  for(int yy=0;yy<20;yy++)for(int xx=0;xx<20;xx++){
   uint32_t v=src[(yy*17/20)*17+xx*17/20];
   unsigned alpha=v>>24;
   if(alpha)rect(x+xx-10,y+yy-10,1,1,v,(int)(alpha+(alpha==255)));
+ }
+}
+/* Inverse-map the original sprite around its centre. Source mouth faces down. */
+static void rotated_art(const uint32_t *src,int size,int cx,int cy,float angle){
+ float cs=fcos(angle),sn=fsin(angle);
+ int radius=size*9/10;
+ for(int y=-radius;y<=radius;y++)for(int x=-radius;x<=radius;x++){
+  int sx=(int)((cs*x+sn*y)/1.2f+size*0.5f);
+  int sy=(int)((-sn*x+cs*y)/1.2f+size*0.5f);
+  if(sx<0||sy<0||sx>=size||sy>=size)continue;
+  uint32_t v=src[sy*size+sx];unsigned alpha=v>>24;
+  if(alpha)rect(cx+x,cy+y,1,1,v,(int)(alpha+(alpha==255)));
  }
 }
 static void wait_key(void){while(!quit_asked()){int k,a,b,c;if(next_event(&k,&a,&b,&c)&&k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))return;sleep_us(20000);}}
@@ -143,7 +160,7 @@ int game_main(void){
  Zip *z=zip_open("Zuma 1.0.ipg");
  if(!z){message("ZUMA","Put Zuma 1.0.ipg inside the .zuma folder.");wait_key();return 1;}
  load_marbles(z);
- if(!marble_ready){message("ZUMA","Original marble graphics could not be loaded. See zuma.log.");wait_key();zip_close(z);return 1;}
+ if(!marble_ready||!frog_ready||!skull_ready){message("ZUMA","Original gameplay graphics could not be loaded. See zuma.log.");wait_key();zip_close(z);return 1;}
  load_effects(z);
  if(!title_screen(z)){release_effects();zip_close(z);return 0;}
  for(int level=0;level<3&&!quit_asked();level++){
@@ -190,10 +207,13 @@ int game_main(void){
    }
    roll_frame=(unsigned)(head/2);
    memcpy(fb,bg,sizeof bg);
+   P end=pos(pn-1);
+   rotated_art(skull_art,44,(int)end.x,(int)end.y,0);
    for(int i=count-1;i>=0;i--){P p=pos(head-i*20);marble((int)p.x,(int)p.y,balls[i]);}
    int fx=(int)frog.x,fy=(int)frog.y;
-   marble(fx+(int)(fcos(angle)*12),fy+(int)(fsin(angle)*12),loaded);
-   marble(fx-(int)(fcos(angle)*12),fy-(int)(fsin(angle)*12),next);
+   rotated_art(frog_art,52,fx,fy,angle-PI/2);
+   marble(fx+(int)(fcos(angle)*19),fy+(int)(fsin(angle)*19),loaded);
+   marble(fx-(int)(fcos(angle)*19),fy-(int)(fsin(angle)*19),next);
    if(shot)marble((int)projectile.x,(int)projectile.y,sc);
    if(paused)darken(120);
    present(fb);sleep_us(25000);
