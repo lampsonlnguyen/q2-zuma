@@ -90,7 +90,15 @@ static int load(Zip *z,int level){
  static const unsigned ids[]={3512,3518,3508};
  unsigned n,m,w,h;uint32_t pal[256];const uint8_t *pix;Resource art,track,center;
  uint8_t *a=zip_read(z,"zuma_levels_0a.ro",&n),*g=zip_read(z,"zuma_game.ro",&m);
- int ok=a&&g&&ro_get(a,n,"aPLN",(unsigned)level+1,&art)&&ro_plane(art,&w,&h,pal,&pix)&&w==306&&h==221&&ro_get(g,m,"aLLL",ids[level],&track)&&ro_get(g,m,"aLLL",ids[level]+51,&center)&&center.size==4&&track.size%4==0;
+ int ok=0;
+ if(!a||!g)logf_("Level %d: missing archive member",level+1);
+ else if(!ro_get(a,n,"aPLN",(unsigned)level+1,&art))logf_("Level %d: background resource missing",level+1);
+ else if(!ro_plane(art,&w,&h,pal,&pix))logf_("Level %d: invalid background (%u bytes)",level+1,art.size);
+ else if(w!=306||h!=221)logf_("Level %d: unexpected dimensions %u x %u",level+1,w,h);
+ else if(!ro_get(g,m,"aLLL",ids[level],&track))logf_("Level %d: path %u missing",level+1,ids[level]);
+ else if(!ro_get(g,m,"aLLL",ids[level]+51,&center))logf_("Level %d: metadata %u missing",level+1,ids[level]+51);
+ else if(center.size<4||track.size<8||track.size%4)logf_("Level %d: invalid metadata/path sizes %u/%u",level+1,center.size,track.size);
+ else {ok=1;logf_("Level %d: background %u x %u, path %u bytes, metadata %u bytes",level+1,w,h,track.size,center.size);}
  if(ok){
   memset(bg,0,sizeof bg);
   for(int y=0;y<265;y++)for(int x=0;x<367;x++)bg[(y+43)*VIEW_W+x+4]=pal[pix[(y*221/265)*306+x*306/367]];
@@ -101,10 +109,11 @@ static int load(Zip *z,int level){
    P q={le16s(track.data+i+4)*3.6f/256+4,le16s(track.data+i+6)*3.6f/256+43};
    float dx=q.x-p.x,dy=q.y-p.y;
    int steps=(int)(fsqrt(dx*dx+dy*dy)+0.5f);
-   if(steps>12){ok=0;break;}
+   if(steps>12){logf_("Level %d: path discontinuity at byte %u",level+1,i);ok=0;break;}
    for(int j=0;j<steps&&pn<MAX_PATH;j++)path[pn++]=(P){p.x+dx*j/steps,p.y+dy*j/steps};
   }
-  if(pn<300)ok=0;
+  if(pn<300){logf_("Level %d: path too short (%d)",level+1,pn);ok=0;}
+  if(ok)logf_("Level %d: loaded %d path samples",level+1,pn);
  }
  free(a);free(g);return ok;
 }
