@@ -202,17 +202,52 @@ static void progress_save(Progress p){
  FILE *f=fopen("zuma.save","wb");
  if(f){if(fwrite(v,sizeof(unsigned),5,f)!=5)logf_("Checkpoint write failed");fclose(f);}
 }
-static const unsigned short digits[]={0x7b6f,0x2492,0x73e7,0x73cf,0x5bc9,0x79cf,0x79ef,0x7249,0x7bef,0x7bcf};
+/* HUD art is decoded once from the original archives. No embedded art. */
+typedef struct {uint32_t px[24*36];unsigned w,h;} Digit;
+static Digit digits[10];
+static uint32_t frame_art[320*25],meter_art[50*13],meter_empty[50*13],life_art[15*13];
+static uint32_t last_life_art[50*11],level_art[75*38];
+static int hud_ready;
+static int load_exact(Resource bank,unsigned id,uint32_t *out,unsigned w,unsigned h){
+ unsigned aw,ah;return ro_sprite(bank,id,out,w*h,&aw,&ah)&&aw==w&&ah==h;
+}
+static int load_hud(Zip *z){
+ unsigned n=0;Resource bank;uint8_t *p=zip_read(z,"zuma_game.ro",&n);
+ int ok=p&&ro_get(p,n,"aBST",7,&bank);
+ for(unsigned i=0;i<10&&ok;i++)
+  ok=ro_sprite(bank,489+i,digits[i].px,24*36,&digits[i].w,&digits[i].h)&&digits[i].h==36;
+ ok=ok&&ro_get(p,n,"aBST",12,&bank)&&load_exact(bank,409,life_art,15,13)&&load_exact(bank,410,meter_art,50,13)&&load_exact(bank,411,meter_empty,50,13);
+ free(p);
+ p=zip_read(z,"zuma_title.ro",&n);
+ ok=ok&&p&&ro_get(p,n,"aBST",1,&bank)&&load_exact(bank,527,frame_art,320,25);
+ free(p);
+ p=zip_read(z,"zuma_graphictext_enUS.ro",&n);
+ ok=ok&&p&&ro_get(p,n,"aBST",1,&bank)&&load_exact(bank,520,last_life_art,50,11)&&load_exact(bank,488,level_art,75,38);
+ free(p);
+ hud_ready=ok;logf_("Original HUD: %s",ok?"loaded":"unavailable");return ok;
+}
+static void hud_blit(const uint32_t *src,int w,int h,int x,int y,int dw,int dh,int clipw){
+ for(int yy=0;yy<dh;yy++)for(int xx=0;xx<dw&&xx<clipw;xx++){
+  uint32_t v=src[(yy*h/dh)*w+xx*w/dw];unsigned alpha=v>>24;
+  if(alpha)rect(x+xx,y+yy,1,1,v,(int)(alpha+(alpha==255)));
+ }
+}
 static void number(unsigned n,int x,int y){
  unsigned d[10];int k=0;
  do{d[k++]=n%10;n/=10;}while(n&&k<10);
- while(k){unsigned bits=digits[d[--k]];for(int j=0;j<15;j++)if(bits&(1u<<(14-j)))rect(x+j%3*2,y+j/3*2,2,2,0xffe4bd,256);x+=8;}
+ while(k){const Digit *g=&digits[d[--k]];int w=(int)(g->w+2)/3;hud_blit(g->px,(int)g->w,36,x,y,w,12,w);x+=w+1;}
 }
 static void hud(unsigned score,unsigned level,unsigned lives,int remaining){
- rect(65,13,245,25,0x302719,256);
- number(score,76,20);number(level+1,183,20);number(lives,285,20);
- rect(116,34,143,3,0x55452a,256);
- rect(116,34,143*(40-clampi(remaining,0,40))/40,3,0xe0b94d,256);
+ if(!hud_ready)return;
+ /* Compose original assets within the Q2's rounded-corner safe area. */
+ hud_blit(frame_art,320,25,52,12,271,25,271);
+ number(score,75,18);
+ hud_blit(level_art,75,38,176,17,25,13,25);
+ number(level+1,203,18);
+ if(lives==1)hud_blit(last_life_art,50,11,245,18,50,11,50);
+ else for(unsigned i=0;i<lives&&i<3;i++)hud_blit(life_art,15,13,258+(int)i*15,18,13,11,13);
+ hud_blit(meter_empty,50,13,125,34,125,7,125);
+ hud_blit(meter_art,50,13,125,34,125,7,125*(40-clampi(remaining,0,40))/40);
 }
 static void wait_key(void){while(!quit_asked()){int k,a,b,c;if(next_event(&k,&a,&b,&c)&&k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))return;sleep_us(20000);}}
 int game_main(void){
@@ -220,6 +255,7 @@ int game_main(void){
  if(!z){message("ZUMA","Put Zuma 1.0.ipg inside the .zuma folder.");wait_key();return 1;}
  load_marbles(z);
  if(!marble_ready||!frog_ready||!skull_ready){message("ZUMA","Original gameplay graphics could not be loaded. See zuma.log.");wait_key();zip_close(z);return 1;}
+ if(!load_hud(z)){message("ZUMA","Original HUD resources unavailable. See zuma.log.");wait_key();zip_close(z);return 1;}
  load_special(z);
  load_effects(z);
  if(!title_screen(z)){release_effects();zip_close(z);return 0;}

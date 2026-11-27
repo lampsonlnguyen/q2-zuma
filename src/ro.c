@@ -33,7 +33,9 @@ int ro_plane(Resource r,unsigned *w,unsigned *h,uint32_t pal[256],const uint8_t 
 int ro_sprite(Resource bank,unsigned id,uint32_t *out,unsigned cap,unsigned *w,unsigned *h){
  if(!bank.data||bank.size<528||!out||!w||!h)return 0;
  const uint8_t *d=bank.data;
- if(be16(d)!=16||be16(d+12)!=0x1000)return 0;
+ unsigned depth=be16(d+12);
+ if(be16(d)!=16||(depth!=0x1000&&depth!=0x0800))return 0;
+ unsigned stride=depth==0x1000?2:1;
  unsigned n=be16(d+10),off=528+12*n;
  if(off>bank.size)return 0;
  for(unsigned i=0;i<n;i++){
@@ -52,10 +54,15 @@ int ro_sprite(Resource bank,unsigned id,uint32_t *out,unsigned cap,unsigned *w,u
      unsigned skip=rows[ri++],run=rows[ri++];
      if(skip>width-x)return 0;
      x+=skip;
-     if(run>width-x||run>(ps-pi)/2)return 0;
+     if(run>width-x||run>(ps-pi)/stride)return 0;
      for(unsigned j=0;j<run;j++){
-      unsigned a=pixels[pi++],b=pixels[pi++];
-      out[y*width+x++]=((a&15)*17u<<24)|((a>>4)*17u<<16)|((b>>4)*17u<<8)|((b&15)*17u);
+      if(stride==2){
+       unsigned a=pixels[pi++],b=pixels[pi++];
+       out[y*width+x++]=((a&15)*17u<<24)|((a>>4)*17u<<16)|((b>>4)*17u<<8)|((b&15)*17u);
+      }else{
+       unsigned c=be16(d+16+pixels[pi++]*2);
+       out[y*width+x++]=((c&15)*17u<<24)|((c>>12)*17u<<16)|(((c>>8)&15)*17u<<8)|(((c>>4)&15)*17u);
+      }
      }
     }
    }
