@@ -8,7 +8,7 @@ struct app {
  unsigned rng,score,best,step_acc,flash,ticks,shot_age;
  int quit,save_pending,sound_pending,sound_event,dark_mode;
  int phase,previous_phase,angle,wheel,count,head,shot_x,shot_y,shot_dx,shot_dy;
- int shot_color,loaded,next_color,shot_active,shots_fired,level;
+ int shot_color,loaded,next_color,shot_active,shots_fired,level,remaining,lives;
  unsigned char balls[MAX_BALLS];
 };
 int app_init(struct app *,unsigned long);
