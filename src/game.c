@@ -235,6 +235,20 @@ static void progress_save(Progress p){
  FILE *f=fopen("zuma.save","wb");
  if(f){if(fwrite(v,sizeof(unsigned),5,f)!=5)logf_("Checkpoint write failed");fclose(f);}
 }
+/* Unlocks survive game over and do not alter the adventure checkpoint. */
+static unsigned unlocked;
+static void unlock_load(unsigned current){
+ unsigned v[2];FILE *f=fopen("zuma.unlock","rb");
+ unlocked=current;
+ if(f){if(fread(v,sizeof(unsigned),2,f)==2&&v[0]==0x5a554c31u&&v[1]<LEVEL_COUNT&&v[1]>unlocked)unlocked=v[1];fclose(f);}
+}
+static void unlock_stage(unsigned index){
+ if(index>=LEVEL_COUNT||index<=unlocked)return;
+ unlocked=index;
+ unsigned v[]={0x5a554c31u,unlocked};
+ FILE *f=fopen("zuma.unlock","wb");
+ if(f){if(fwrite(v,sizeof(unsigned),2,f)!=2)logf_("Unlock write failed");fclose(f);}
+}
 /* HUD art is decoded once from the original archives. No embedded art. */
 typedef struct {uint32_t px[24*36];unsigned w,h;} Digit;
 static Digit digits[10];
@@ -339,12 +353,88 @@ static void summary_screen(const uint32_t *art,int h,unsigned score){
  hud_blit(art,240,h,67,100,240,h,240);
  number(score,164,160);present(fb);wait_key();
 }
-static int title_screen(Progress *p){
+/* These mode screens use the platform font; original title/menu art stays intact.
+ * Temple grouping follows the tens digit in the original adventure stage IDs. */
+static int choice(const char *title,const char *const *rows,int n){
+ int selected=0,wheel=0,dirty=1;
+ while(!quit_asked()){
+  if(dirty){
+   char body[320];unsigned used=0;body[0]=0;
+   for(int j=0;j<n;j++){
+    const char *prefix=j==selected?"> ":"  ";
+    for(const char *p=prefix;*p&&used+1<sizeof body;p++)body[used++]=*p;
+    for(const char *p=rows[j];*p&&used+1<sizeof body;p++)body[used++]=*p;
+    if(used+1<sizeof body)body[used++]='\n';
+   }
+   body[used]=0;message(title,body);dirty=0;
+  }
+  int k,a,b,c;
+  while(next_event(&k,&a,&b,&c)){
+   int step=0;
+   if(k=='w'){wheel-=a;step=wheel/12;wheel%=12;}
+   if(k=='k'&&a){
+    if(b==K_RETURN)return -1;
+    if(b==K_CENTRE){effect(BUTTON);return selected;}
+    if(b==K_PREV)step=-1;
+    if(b==K_NEXT)step=1;
+   }
+   if(step){selected=(selected+step%n+n)%n;dirty=1;}
+  }
+  sleep_us(20000);
+ }
+ return -1;
+}
+static int pick_stage(Zip *z){
+ unsigned temple=stages[0].id/10,index=0;int wheel=0,dirty=1;
+ while(!quit_asked()){
+  if(dirty){
+   if(!load(z,(int)index))return -1;
+   memcpy(fb,bg,sizeof bg);darken(80);
+   hud_blit(frame_art,320,25,52,12,271,25,271);
+   hud_blit(level_art,75,38,135,17,25,13,25);
+   number(stages[index].id,165,18);
+   number(temple,235,18);
+   present(fb);dirty=0;
+  }
+  int k,a,b,c;
+  while(next_event(&k,&a,&b,&c)){
+   int step=0;
+   if(k=='w'){wheel-=a;step=wheel/12;wheel%=12;}
+   if(k=='k'&&a){
+    if(b==K_RETURN)return -1;
+    if(b==K_CENTRE){effect(BUTTON);return (int)index;}
+    if(b==K_PREV||b==K_NEXT){
+     unsigned old=temple;
+     if(b==K_NEXT){while(index<unlocked&&stages[index].id/10==old)index++;}
+     else if(index){while(index&&stages[index].id/10==old)index--;while(index&&stages[index-1].id/10==stages[index].id/10)index--;}
+     temple=stages[index].id/10;dirty=1;
+    }
+   }
+   if(step){int next=clampi((int)index+step,0,(int)unlocked);index=(unsigned)next;temple=stages[index].id/10;dirty=1;}
+  }
+  sleep_us(20000);
+ }
+ return -1;
+}
+/* 0 exits, 1 resumes/restarts adventure, 2 plays a single unlocked stage. */
+static int title_screen(Zip *z,Progress *p){
  static const unsigned ids[]={0,3,4,5};
+ static const char *const modes[]={"CONTINUE ADVENTURE","NEW ADVENTURE","CHALLENGE","BACK"};
+ static const char *const confirm[]={"KEEP CURRENT ADVENTURE","START OVER"};
  for(;;){
   int pick=menu_choose(ids,4,1);
   if(pick<0||pick==3)return 0;
-  if(pick==0)return 1;
+  if(pick==0){
+   int mode=choice("PLAY MODE",modes,4);
+   if(mode==0)return 1;
+   if(mode==1&&choice("NEW ADVENTURE",confirm,2)==1){*p=(Progress){0,0,3,p->best};progress_save(*p);return 1;}
+   if(mode==2){
+    message("CHALLENGE","Wheel selects unlocked stages. Previous and Next change temples. Centre starts. Return goes back.");
+    wait_key();
+    int stage=pick_stage(z);
+    if(stage>=0){p->level=(unsigned)stage;p->score=0;p->lives=1;return 2;}
+   }
+  }
   if(pick==1){message("INSTRUCTIONS","Wheel aims. Centre fires. Previous/Next swaps. Return pauses. Match three marbles of the same colour.");wait_key();}
   if(pick==2)summary_screen(scores_art,21,p->best);
  }
@@ -361,12 +451,14 @@ int game_main(void){
  load_effects(z);
  if(!menu_load(z)){message("ZUMA","Original menu resources unavailable. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
  Progress progress=progress_load();
- if(!title_screen(&progress)){release_effects();zip_close(z);return 0;}
+ unlock_load(progress.level);
+ int mode=title_screen(z,&progress);
+ if(!mode){release_effects();zip_close(z);return 0;}
  unsigned score=progress.score;
  for(int level=(int)progress.level;(unsigned)level<LEVEL_COUNT&&!quit_asked();level++){
   unsigned start_score=score;
   int retry=0;
-  progress.level=(unsigned)level;progress.score=score;progress_save(progress);
+  progress.level=(unsigned)level;progress.score=score;if(mode==1)progress_save(progress);
   if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
   stage_colors=stages[level].colors;
   struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count,remaining;float head;unsigned spawned;} chains[2]={0};
@@ -394,7 +486,7 @@ int game_main(void){
     }
     if(k=='t'&&a=='d')angle=fatan2(c-frog.y,b-frog.x);
    }
-   if(paused){static const unsigned pause_ids[]={0,5};int pick=menu_choose(pause_ids,2,0);if(pick==1||quit_asked()){if(score>progress.best)progress.best=score;progress_save(progress);release_effects();zip_close(z);return 0;}paused=0;last=now_us();}
+   if(paused){static const unsigned pause_ids[]={0,5};int pick=menu_choose(pause_ids,2,0);if(pick==1||quit_asked()){if(score>progress.best)progress.best=score;if(mode==1)progress_save(progress);release_effects();zip_close(z);return 0;}paused=0;last=now_us();}
    angle=wrap_pi(angle);
    uint64_t now=now_us();
    uint64_t elapsed=now>=last?now-last:0;
@@ -464,8 +556,8 @@ int game_main(void){
     chain->count=count;chain->remaining=remaining;chain->head=head;
     if(count||remaining)done=0;
     }
-    if(lost){effect(WARNING);if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);summary_screen(gameover_art,20,score);release_effects();zip_close(z);return 0;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
-    if(done){effect(CLEAR);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
+    if(lost){effect(WARNING);if(mode==2){summary_screen(gameover_art,20,score);release_effects();zip_close(z);return 0;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);summary_screen(gameover_art,20,score);release_effects();zip_close(z);return 0;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
+    if(done){effect(CLEAR);if(mode==2){summary_screen(complete_art,40,score);release_effects();zip_close(z);return 0;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
    }
    memcpy(fb,bg,sizeof bg);
    int remaining_total=0;
