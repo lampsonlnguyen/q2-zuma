@@ -7,7 +7,8 @@
 #define MAX_PATH 4096
 #define MAX_BALL 96
 typedef struct {float x,y;} P;
-static P path[2][MAX_PATH],frog;
+static P path[2][MAX_PATH],frog,bonus_sites[4];
+static unsigned bonus_site_count;
 static int pn[2],tracks,active_track;
 static uint32_t bg[VIEW_W*VIEW_H];
 static unsigned seed=1234567;
@@ -178,6 +179,15 @@ static int load(Zip *z,int level){
   memset(bg,0,sizeof bg);
   for(int y=0;y<265;y++)for(int x=0;x<367;x++)bg[(y+43)*VIEW_W+x+4]=pal[pix[(y*h/265)*w+x*w/367]];
   frog=(P){le16s(center.data)*367.0f/w+4,le16s(center.data+2)*265.0f/h+43};
+  /* Original map metadata contains four candidate bonus coordinates.
+   * Their timing and exact meaning are not established by the resource alone. */
+  bonus_site_count=0;
+  if(center.size>=164)for(unsigned i=0;i<4;i++){
+   int x=le16s(center.data+132+4*i),y=le16s(center.data+134+4*i);
+   if(x>=0&&y>=0&&(unsigned)x<w&&(unsigned)y<h)
+    bonus_sites[bonus_site_count++]=(P){x*367.0f/w+4,y*265.0f/h+43};
+  }
+  logf_("Map candidate bonus sites: %u",bonus_site_count);
   tracks=1;active_track=0;pn[0]=pn[1]=0;
   for(unsigned i=0;i+7<track.size;i+=4){
    int ax=le16s(track.data+i),ay=le16s(track.data+i+2);
@@ -652,7 +662,7 @@ int game_main(void){
 
     }
     jewel_wait-=dt;if(jewel_life>0){jewel_life-=dt;if(jewel_life<=0)effect(SFX_VANISH);}
-    if(jewel_wait<=0){jewel_wait=18;jewel_life=6;jewel=(P){40+(int)(random_color()*53),75+(int)(random_color()*39)};effect(SFX_JEWEL);}
+    if(jewel_wait<=0){jewel_wait=18;if(bonus_site_count){random_color();jewel=bonus_sites[seed%bonus_site_count];jewel_life=6;effect(SFX_JEWEL);}}
     if(shot&&jewel_life>0){float dx=projectile.x-jewel.x,dy=projectile.y-jewel.y;if(dx*dx+dy*dy<225){jewel_life=0;score+=100;score_pop(jewel,100);effect(SFX_COIN);}}
     int lost=0,done=1,hit_track=-1,hit_index=-1;
     float hit_time=2;
