@@ -461,12 +461,12 @@ int game_main(void){
   progress.level=(unsigned)level;progress.score=score;if(mode==1)progress_save(progress);
   if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
   stage_colors=stages[level].colors;
-  struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count,remaining;float head;unsigned spawned;} chains[2]={0};
+  struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count,remaining;float head,dist[MAX_BALL];unsigned spawned,combo;} chains[2]={0};
   int initial=(int)stages[level].initial;
   int budget=40+(int)level/2;
   for(int t=0;t<tracks;t++){
    chains[t].count=initial;chains[t].remaining=budget;chains[t].head=initial*20;
-   for(int i=0;i<initial;i++)chains[t].balls[i]=(unsigned char)random_color();
+   for(int i=0;i<initial;i++){unsigned color=random_color();if(i>=2&&color==chains[t].balls[i-1]&&color==chains[t].balls[i-2])color=(color+1)%stage_colors;chains[t].balls[i]=(unsigned char)color;chains[t].dist[i]=chains[t].head-i*20;}
   }
   float slow=0,reverse=0,accuracy=0;
   memset(bursts,0,sizeof bursts);
@@ -496,11 +496,13 @@ int game_main(void){
    if(!paused){
     update_bursts(dt);
     slow=clampf(slow-dt,0,5);reverse=clampf(reverse-dt,0,3);accuracy=clampf(accuracy-dt,0,5);
+    P previous=projectile;
     if(shot){
      projectile.x+=vel.x*dt;projectile.y+=vel.y*dt;
-     if(projectile.x<4||projectile.x>=371||projectile.y<43||projectile.y>=308)shot=0;
+
     }
-    int lost=0,done=1;
+    int lost=0,done=1,hit_track=-1,hit_index=-1;
+    float hit_time=2;
     for(active_track=0;active_track<tracks;active_track++){
     struct Chain *chain=&chains[active_track];
     unsigned char *balls=chain->balls,*power=chain->power;
@@ -508,24 +510,75 @@ int game_main(void){
     float head=chain->head;
     if(!count&&!remaining)continue;
     float speed=20+stages[level].speed;
-    head=clampf(head+dt*(reverse>0?-32:slow>0?10:speed),20,pn[active_track]+20);
-    if(remaining&&count<MAX_BALL&&head-count*20>=20){balls[count]=(unsigned char)random_color();power[count]=(unsigned char)(power_ready&&++chain->spawned%9==0?1+(seed%4):0);count++;remaining--;}
+    float movement=dt*(reverse>0?-32:slow>0?10:speed);
+    float *dist=chain->dist;
+    for(int i=0;i<count;i++)dist[i]+=movement;
+    /* Close physical gaps gradually; matching ends attract more quickly. */
+    for(int i=1;i<count;i++){
+     float gap=dist[i-1]-dist[i]-20;
+     if(gap>0){
+      float amount=dt*(balls[i-1]==balls[i]?150:55);
+      dist[i]+=gap<amount?gap:amount;
+     }else if(gap<0)dist[i]=dist[i-1]-20;
+    }
+    if(count)head=dist[0];
+    if(remaining&&count<MAX_BALL&&(!count||dist[count-1]>=20)){
+     dist[count]=count?dist[count-1]-20:20;
+     unsigned color=random_color();if(count>=2&&color==balls[count-1]&&color==balls[count-2])color=(color+1)%stage_colors;
+     balls[count]=(unsigned char)color;
+     power[count]=(unsigned char)(power_ready&&++chain->spawned%9==0?1+(seed%4):0);
+     count++;remaining--;head=dist[0];
+    }
+    chain->count=count;chain->remaining=remaining;chain->head=head;
     if(count&&head>=pn[active_track]){lost=1;break;}
     if(shot){
-     for(int i=0;shot&&i<count;i++){
-      if(head-i*20<0)continue;
-      P p=pos(head-i*20);float dx=p.x-projectile.x,dy=p.y-projectile.y;
-      if(dx*dx+dy*dy>400)continue;
-      shot=0;if(count==MAX_BALL)break;
-      P ahead=pos(head-(i-1)*20),behind=pos(head-(i+1)*20);
-      float ax=ahead.x-projectile.x,ay=ahead.y-projectile.y,bx=behind.x-projectile.x,by=behind.y-projectile.y;
-      if(ax*ax+ay*ay>bx*bx+by*by)i++;
-      memmove(balls+i+1,balls+i,(unsigned)(count-i));
-      memmove(power+i+1,power+i,(unsigned)(count-i));
-      balls[i]=(unsigned char)sc;power[i]=NORMAL;count++;effect(CLICK);
-      int lo=i,hi=i;while(lo&&balls[lo-1]==sc)lo--;while(hi+1<count&&balls[hi+1]==sc)hi++;
-      unsigned combo=1;
-      while(hi-lo>=2){
+     float vx=projectile.x-previous.x,vy=projectile.y-previous.y;
+     float length=vx*vx+vy*vy;
+     for(int i=0;i<count;i++){
+      if(dist[i]<0)continue;
+      P p=pos(dist[i]);float dx=previous.x-p.x,dy=previous.y-p.y;
+      float along=length>0?clampf(-(dx*vx+dy*vy)/length,0,1):0;
+      dx+=along*vx;dy+=along*vy;
+      if(dx*dx+dy*dy<=400&&along<hit_time){hit_time=along;hit_track=active_track;hit_index=i;}
+     }
+    }
+    }
+    if(!lost)for(active_track=0;active_track<tracks;active_track++){
+    struct Chain *chain=&chains[active_track];
+    unsigned char *balls=chain->balls,*power=chain->power;
+    float *dist=chain->dist;
+    int count=chain->count,remaining=chain->remaining;
+    int lo=0,hi=-1;
+    unsigned combo=chain->combo?chain->combo:1;
+    if(shot&&active_track==hit_track&&count<MAX_BALL){
+     int i=hit_index;
+     projectile.x=previous.x+(projectile.x-previous.x)*hit_time;
+     projectile.y=previous.y+(projectile.y-previous.y)*hit_time;
+     shot=0;
+     P ahead=pos(dist[i]+10),behind=pos(dist[i]-10);
+     float ax=ahead.x-projectile.x,ay=ahead.y-projectile.y,bx=behind.x-projectile.x,by=behind.y-projectile.y;
+     if(ax*ax+ay*ay>bx*bx+by*by)i++;
+     float at=i<count?dist[i]+20:dist[i-1]-20;
+     if(i>0&&i<count&&dist[i-1]-dist[i]>=40)at=dist[i-1]-20;
+     memmove(balls+i+1,balls+i,(unsigned)(count-i));
+     memmove(power+i+1,power+i,(unsigned)(count-i));
+     memmove(dist+i+1,dist+i,(unsigned)(count-i)*sizeof *dist);
+     balls[i]=(unsigned char)sc;power[i]=NORMAL;dist[i]=at;count++;effect(CLICK);
+     for(int j=i-1;j>=0;j--)if(dist[j]<dist[j+1]+20)dist[j]=dist[j+1]+20;
+     lo=i;hi=i;combo=1;
+     while(lo&&balls[lo-1]==sc&&dist[lo-1]-dist[lo]<=21)lo--;
+     while(hi+1<count&&balls[hi+1]==sc&&dist[hi]-dist[hi+1]<=21)hi++;
+    }
+    /* Reconnection can trigger a new match only once the gap is closed. */
+    if(hi-lo<2){
+     for(int i=0;i<count;){
+      int j=i;
+      while(j+1<count&&balls[j+1]==balls[i]&&dist[j]-dist[j+1]<=21)j++;
+      if(j-i>=2){lo=i;hi=j;break;}
+      i=j+1;
+     }
+    }
+    if(hi-lo>=2){
        effect(MATCH);
        /* Expand bomb matches before removing the run. */
        for(int j=lo;j<=hi;j++)if(power[j]==BOMB){
@@ -538,24 +591,23 @@ int game_main(void){
         if(power[j]==SLOW)slow=5;
         if(power[j]==REVERSE)reverse=3;
         if(power[j]==ACCURACY)accuracy=5;
-        spawn_burst(pos(head-j*20));
+        spawn_burst(pos(dist[j]));
        }
        int n=hi-lo+1;
        score+=(unsigned)n*10*combo++;
        memmove(balls+lo,balls+hi+1,(unsigned)(count-hi-1));
        memmove(power+lo,power+hi+1,(unsigned)(count-hi-1));
-       count-=n;head=clampf(head-n*20,20,MAX_PATH);
-       if(lo==0||lo>=count||balls[lo-1]!=balls[lo])break;
-       int color=balls[lo];hi=lo;lo--;
-       while(lo&&balls[lo-1]==color)lo--;
-       while(hi+1<count&&balls[hi+1]==color)hi++;
-      }
-     }
+       memmove(dist+lo,dist+hi+1,(unsigned)(count-hi-1)*sizeof *dist);
+       count-=n;
+       chain->combo=combo;
+    }else{
+     int gaps=0;for(int i=1;i<count;i++)if(dist[i-1]-dist[i]>21)gaps=1;
+     if(!gaps)chain->combo=1;
     }
-    if(!count&&remaining){head=20;power[0]=NORMAL;balls[count++]=(unsigned char)random_color();remaining--;}
-    chain->count=count;chain->remaining=remaining;chain->head=head;
+    chain->count=count;chain->remaining=remaining;chain->head=count?dist[0]:0;
     if(count||remaining)done=0;
     }
+    if(shot&&(hit_track>=0||projectile.x<4||projectile.x>=371||projectile.y<43||projectile.y>=308))shot=0;
     if(lost){effect(WARNING);if(mode==2){summary_screen(gameover_art,20,score);release_effects();zip_close(z);return 0;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);summary_screen(gameover_art,20,score);release_effects();zip_close(z);return 0;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
     if(done){effect(CLEAR);if(mode==2){summary_screen(complete_art,40,score);release_effects();zip_close(z);return 0;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
    }
@@ -566,7 +618,7 @@ int game_main(void){
     roll_frame=(unsigned)(chain->head/2);
     P end=pos(pn[active_track]-1);
     rotated_art(skull_art,44,(int)end.x,(int)end.y,0);
-    for(int i=chain->count-1;i>=0;i--){float distance=chain->head-i*20;if(distance<0)continue;P p=pos(distance);marble((int)p.x,(int)p.y,chain->balls[i]);if(power_ready&&chain->power[i])draw_special(power_art[chain->power[i]-1],17,(int)p.x,(int)p.y);}
+    for(int i=chain->count-1;i>=0;i--){float distance=chain->dist[i];if(distance<0)continue;P p=pos(distance);marble((int)p.x,(int)p.y,chain->balls[i]);if(power_ready&&chain->power[i])draw_special(power_art[chain->power[i]-1],17,(int)p.x,(int)p.y);}
    }
    int fx=(int)frog.x,fy=(int)frog.y;
    rotated_art(frog_art,52,fx,fy,angle-PI/2);
