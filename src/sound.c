@@ -46,7 +46,8 @@ int pthread_timedjoin_np(pthread_t, void **, const struct timespec *);
 
 static struct {
     const uint8_t *data;
-    unsigned len, pos, step; /* pos and step 16.16 */
+    unsigned len, step;
+    uint64_t pos; /* pos and step 16.16 */
     int left, right;         /* 0-256 */
     int loop;
 } chan[CHANNELS];
@@ -81,7 +82,8 @@ static void mix(int16_t *out, unsigned frames) {
     for (int c = 0; c < CHANNELS; ++c) {
         if (!chan[c].data) continue;
         const uint8_t *d = chan[c].data;
-        unsigned pos = chan[c].pos, step = chan[c].step, len = chan[c].len;
+        uint64_t pos = chan[c].pos;
+        unsigned step = chan[c].step, len = chan[c].len;
         int l = chan[c].left, r = chan[c].right;
         for (unsigned f = 0; f < frames; ++f) {
             if (pos >> 16 >= len) {
@@ -89,7 +91,7 @@ static void mix(int16_t *out, unsigned frames) {
                     chan[c].data = 0;
                     break;
                 }
-                pos -= len << 16;
+                pos -= (uint64_t)len << 16;
             }
             int s = (int)d[pos >> 16] - 128;
             acc[2 * f] += s * l;
@@ -223,7 +225,7 @@ int snd_play(const Sound *s, int vol, int pan, int loop) {
             break;
         }
         if (chan[c].loop) continue;
-        unsigned left = ((chan[c].len << 16) - chan[c].pos) / (chan[c].step ? chan[c].step : 1);
+        unsigned left = chan[c].pos >> 16 >= chan[c].len ? 0 : chan[c].len - (unsigned)(chan[c].pos >> 16);
         if (left < best) best = left, pick = c;
     }
     if (pick >= 0) {
