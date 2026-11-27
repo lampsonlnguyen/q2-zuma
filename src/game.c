@@ -9,7 +9,6 @@ typedef struct {float x,y;} P;
 static P path[MAX_PATH],frog;
 static int pn;
 static uint32_t bg[VIEW_W*VIEW_H];
-static const uint32_t colors[]={0xd52b22,0x2784d8,0xe6c739,0x36a34d,0xa64bc2};
 static unsigned seed=1234567;
 static unsigned random_color(void){seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed%5;}
 static int le16s(const uint8_t *p){unsigned v=p[0]|((unsigned)p[1]<<8);return v>=32768?(int)v-65536:(int)v;}
@@ -131,7 +130,7 @@ static void load_marbles(Zip *z){
 }
 static unsigned roll_frame;
 static void marble(int x,int y,int c){
- if(!marble_ready){disc(x,y,10,0x252018,256);disc(x,y,9,colors[c],256);disc(x-3,y-3,3,0xffffdd,220);return;}
+ if(!marble_ready)return;
  const uint32_t *src=marble_frames[c][roll_frame%15];
  for(int yy=0;yy<20;yy++)for(int xx=0;xx<20;xx++){
   uint32_t v=src[(yy*17/20)*17+xx*17/20];
@@ -144,6 +143,7 @@ int game_main(void){
  Zip *z=zip_open("Zuma 1.0.ipg");
  if(!z){message("ZUMA","Put Zuma 1.0.ipg inside the .zuma folder.");wait_key();return 1;}
  load_marbles(z);
+ if(!marble_ready){message("ZUMA","Original marble graphics could not be loaded. See zuma.log.");wait_key();zip_close(z);return 1;}
  load_effects(z);
  if(!title_screen(z)){release_effects();zip_close(z);return 0;}
  for(int level=0;level<3&&!quit_asked();level++){
@@ -191,7 +191,7 @@ int game_main(void){
    roll_frame=(unsigned)(head/2);
    memcpy(fb,bg,sizeof bg);
    for(int i=count-1;i>=0;i--){P p=pos(head-i*20);marble((int)p.x,(int)p.y,balls[i]);}
-   int fx=(int)frog.x,fy=(int)frog.y;disc(fx,fy,18,0x285f35,256);disc(fx,fy,14,0x72a34a,256);
+   int fx=(int)frog.x,fy=(int)frog.y;
    marble(fx+(int)(fcos(angle)*12),fy+(int)(fsin(angle)*12),loaded);
    marble(fx-(int)(fcos(angle)*12),fy-(int)(fsin(angle)*12),next);
    if(shot)marble((int)projectile.x,(int)projectile.y,sc);
