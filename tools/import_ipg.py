@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 
 def ro_entries(data):
-    if len(data) < 78 or data[56:64] != b"RESOpRES":
+    if len(data) < 78 or data[60:68] != b"RESOpRES":
         raise ValueError("unsupported RO header")
     count = struct.unpack_from(">H", data, 76)[0]
     end = 78 + 10 * count
@@ -15,7 +15,7 @@ def ro_entries(data):
         raise ValueError("truncated directory")
     entries = [struct.unpack_from(">4sHI", data, 78 + i * 10) for i in range(count)]
     offsets = sorted({o for _, _, o in entries} | {len(data)})
-    if offsets[0] < end or offsets[-1] != len(data):
+    if offsets[0] < end or offsets[-1] != len(data) or any(o >= len(data) for _, _, o in entries):
         raise ValueError("invalid resource offset")
     for kind, ident, offset in entries:
         yield kind, ident, data[offset:offsets[offsets.index(offset)+1]]
