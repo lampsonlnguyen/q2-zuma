@@ -153,7 +153,8 @@ static int load(Zip *z,int level){
 static P pos(float d){return path[active_track][clampi((int)d,0,pn[active_track]-1)];}
 static uint32_t marble_frames[6][10][17*17];
 static int marble_ready;
-static uint32_t frog_art[52*52],skull_art[44*44];
+static uint32_t frog_art[6][52*52],skull_art[8][44*44];
+static unsigned frog_frames,skull_frames;
 static int frog_ready,skull_ready;
 static void load_marbles(Zip *z){
  unsigned n=0,w,h;uint8_t *p=zip_read(z,"zuma_game.ro",&n);Resource bank;
@@ -161,13 +162,28 @@ static void load_marbles(Zip *z){
  marble_ready=p&&ro_get(p,n,"aBST",9,&bank);
  for(unsigned c=0;c<6&&marble_ready;c++)for(unsigned f=0;f<10;f++)
   if(!ro_sprite(bank,base[c]+f,marble_frames[c][f],17*17,&w,&h)||w!=17||h!=17){marble_ready=0;break;}
- frog_ready=p&&ro_get(p,n,"aBST",11,&bank)&&ro_sprite(bank,347,frog_art,52*52,&w,&h)&&w==52&&h==52;
- skull_ready=p&&ro_get(p,n,"aBST",5,&bank)&&ro_sprite(bank,419,skull_art,44*44,&w,&h)&&w==44&&h==44;
+ frog_ready=p&&ro_get(p,n,"aBST",11,&bank)&&ro_sprite(bank,347,frog_art[0],52*52,&w,&h)&&w==52&&h==52;
+ frog_frames=frog_ready?1:0;
+ if(frog_ready)for(unsigned i=1;i<6;i++){
+  if(!ro_sprite(bank,347+i,frog_art[i],52*52,&w,&h)||w!=52||h!=52)break;
+  frog_frames++;
+ }
+ skull_ready=p&&ro_get(p,n,"aBST",5,&bank)&&ro_sprite(bank,419,skull_art[0],44*44,&w,&h)&&w==44&&h==44;
+ skull_frames=skull_ready?1:0;
+ if(skull_ready)for(unsigned i=1;i<7;i++){
+  if(!ro_sprite(bank,419+i,skull_art[i],44*44,&w,&h)||w!=44||h!=44)break;
+  skull_frames++;
+ }
+ logf_("Animation frames: frog %u, skull %u",frog_frames,skull_frames);
  free(p);
  logf_("Original frog: %s; skull: %s",frog_ready?"loaded":"unavailable",skull_ready?"loaded":"unavailable");
  logf_("Original marble frames: %s",marble_ready?"loaded":"unavailable");
 }
 static unsigned roll_frame;
+static void marble_shadow(int x,int y){
+ disc(x+2,y+4,9,0x000000,45);
+ disc(x+2,y+4,7,0x000000,35);
+}
 static void marble(int x,int y,int c){
  if(!marble_ready)return;
  const uint32_t *src=marble_frames[c][roll_frame%10];
@@ -279,11 +295,24 @@ static void hud_blit(const uint32_t *src,int w,int h,int x,int y,int dw,int dh,i
   if(alpha)rect(x+xx,y+yy,1,1,v,(int)(alpha+(alpha==255)));
  }
 }
-static void number(unsigned n,int x,int y){
+static void number_alpha(unsigned n,int x,int y,int opacity){
  unsigned d[10];int k=0;
  do{d[k++]=n%10;n/=10;}while(n&&k<10);
- while(k){const Digit *g=&digits[d[--k]];int w=(int)(g->w+2)/3;hud_blit(g->px,(int)g->w,36,x,y,w,12,w);x+=w+1;}
+ while(k){const Digit *g=&digits[d[--k]];int w=(int)(g->w+2)/3;for(int yy=0;yy<12;yy++)for(int xx=0;xx<w;xx++){
+ uint32_t v=g->px[(yy*3)*g->w+xx*g->w/w];unsigned alpha=v>>24;
+ if(alpha)rect(x+xx,y+yy,1,1,v,(int)((alpha+(alpha==255))*opacity/256));
+ }x+=w+1;}
 }
+static void number(unsigned n,int x,int y){number_alpha(n,x,y,256);}
+typedef struct {P p;unsigned points;float age;} ScorePop;
+static ScorePop pops[12];
+static unsigned pop_cursor;
+static void score_pop(P p,unsigned points){pops[pop_cursor++%12]=(ScorePop){p,points,0.001f};}
+static void score_update(float dt){for(int i=0;i<12;i++)if(pops[i].age>0){pops[i].age+=dt;if(pops[i].age>=1.0f)pops[i].age=0;}}
+static void score_draw(void){for(int i=0;i<12;i++)if(pops[i].age>0){
+ ScorePop *p=&pops[i];
+ number_alpha(p->points,clampi((int)p->p.x-12,8,315),clampi((int)(p->p.y-12-24*p->age),44,294),(int)(256*(1-p->age)));
+}}
 static void hud(unsigned score,unsigned level,unsigned lives,int remaining,int total){
  if(!hud_ready)return;
  /* Compose original assets within the Q2's rounded-corner safe area. */
@@ -469,7 +498,8 @@ int game_main(void){
    for(int i=0;i<initial;i++){unsigned color=random_color();if(i>=2&&color==chains[t].balls[i-1]&&color==chains[t].balls[i-2])color=(color+1)%stage_colors;chains[t].balls[i]=(unsigned char)color;chains[t].dist[i]=chains[t].head-i*20;}
   }
   float slow=0,reverse=0,accuracy=0;
-  memset(bursts,0,sizeof bursts);
+  memset(bursts,0,sizeof bursts);memset(pops,0,sizeof pops);
+  float fire_age=1.0f,stage_age=0;
   int loaded=(int)random_color(),next=(int)random_color(),shot=0,sc=0,paused=0;
   float angle=0;P projectile={0,0},vel={0,0};
   uint64_t last=now_us();
@@ -482,7 +512,7 @@ int game_main(void){
      if(paused)break;
      if(b==K_PLAY){paused=1;break;}
      if(b==K_PREV||b==K_NEXT){int t=loaded;loaded=next;next=t;effect(SWAP);}
-     if(b==K_CENTRE){if(paused)paused=0;else if(!shot){shot=1;projectile=frog;vel=(P){fcos(angle)*260,fsin(angle)*260};sc=loaded;loaded=next;next=(int)random_color();effect(FIRE);}}
+     if(b==K_CENTRE){if(paused)paused=0;else if(!shot){shot=1;fire_age=0;projectile=frog;vel=(P){fcos(angle)*260,fsin(angle)*260};sc=loaded;loaded=next;next=(int)random_color();effect(FIRE);}}
     }
     if(k=='t'&&a=='d')angle=fatan2(c-frog.y,b-frog.x);
    }
@@ -494,7 +524,8 @@ int game_main(void){
    float dt=(float)us/1000000.0f;
    last=now;
    if(!paused){
-    update_bursts(dt);
+    update_bursts(dt);score_update(dt);
+    fire_age=clampf(fire_age+dt,0,1);stage_age=clampf(stage_age+dt,0,1);
     slow=clampf(slow-dt,0,5);reverse=clampf(reverse-dt,0,3);accuracy=clampf(accuracy-dt,0,5);
     P previous=projectile;
     if(shot){
@@ -594,7 +625,8 @@ int game_main(void){
         spawn_burst(pos(dist[j]));
        }
        int n=hi-lo+1;
-       score+=(unsigned)n*10*combo++;
+       unsigned points=(unsigned)n*10*combo++;
+       score_pop(pos(dist[(lo+hi)/2]),points);score+=points;
        memmove(balls+lo,balls+hi+1,(unsigned)(count-hi-1));
        memmove(power+lo,power+hi+1,(unsigned)(count-hi-1));
        memmove(dist+lo,dist+hi+1,(unsigned)(count-hi-1)*sizeof *dist);
@@ -615,21 +647,27 @@ int game_main(void){
    int remaining_total=0;
    for(active_track=0;active_track<tracks;active_track++){
     struct Chain *chain=&chains[active_track];remaining_total+=chain->remaining;
-    roll_frame=(unsigned)(chain->head/2);
+    roll_frame=0;
     P end=pos(pn[active_track]-1);
-    rotated_art(skull_art,44,(int)end.x,(int)end.y,0);
-    for(int i=chain->count-1;i>=0;i--){float distance=chain->dist[i];if(distance<0)continue;P p=pos(distance);marble((int)p.x,(int)p.y,chain->balls[i]);if(power_ready&&chain->power[i])draw_special(power_art[chain->power[i]-1],17,(int)p.x,(int)p.y);}
+    float danger=chain->count?clampf(1-(pn[active_track]-chain->head)/180.0f,0,1):0;
+    unsigned sf=(unsigned)(danger*(skull_frames-1)+0.5f);
+    rotated_art(skull_art[sf],44,(int)end.x,(int)end.y,0);
+    for(int i=chain->count-1;i>=0;i--){float distance=chain->dist[i];if(distance<0)continue;P p=pos(distance);roll_frame=(unsigned)(distance/2);marble_shadow((int)p.x,(int)p.y);marble((int)p.x,(int)p.y,chain->balls[i]);if(power_ready&&chain->power[i])draw_special(power_art[chain->power[i]-1],17,(int)p.x,(int)p.y);}
    }
    int fx=(int)frog.x,fy=(int)frog.y;
-   rotated_art(frog_art,52,fx,fy,angle-PI/2);
+   unsigned ff=fire_age<0.24f?(unsigned)(fire_age/0.24f*frog_frames):0;
+   if(ff>=frog_frames)ff=0;
+   rotated_art(frog_art[ff],52,fx,fy,angle-PI/2);
+   roll_frame=0;
    marble(fx+(int)(fcos(angle)*19),fy+(int)(fsin(angle)*19),loaded);
    marble(fx-(int)(fcos(angle)*19),fy-(int)(fsin(angle)*19),next);
    if(accuracy>0){
     for(int d=30;d<150;d+=12){int x=fx+(int)(fcos(angle)*d),y=fy+(int)(fsin(angle)*d);disc(x,y,1,0xffffff,200);}
    }
-   draw_bursts();
+   draw_bursts();score_draw();
    if(shot)marble((int)projectile.x,(int)projectile.y,sc);
    hud(score,(unsigned)level,progress.lives,remaining_total,budget*tracks);
+   if(stage_age<0.45f)darken((int)(220*(1-stage_age/0.45f)));
    if(paused)darken(120);
    present(fb);sleep_us(25000);
   }
