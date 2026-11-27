@@ -156,7 +156,11 @@ int game_main(void){
     if(k=='t'&&a=='d')angle=fatan2(c-frog.y,b-frog.x);
    }
    angle=wrap_pi(angle);
-   uint64_t now=now_us();float dt=clampf((float)(now-last)/1000000,0,0.05f);last=now;
+   uint64_t now=now_us();
+   uint64_t elapsed=now>=last?now-last:0;
+   unsigned us=elapsed>50000u?50000u:(unsigned)elapsed;
+   float dt=(float)us/1000000.0f;
+   last=now;
    if(!paused){
     head+=dt*26;
     if(remaining&&count<MAX_BALL&&head-count*20>=20){balls[count++]=(unsigned char)random_color();remaining--;}
