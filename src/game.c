@@ -109,11 +109,32 @@ static int load(Zip *z,int level){
  free(a);free(g);return ok;
 }
 static P pos(float d){return path[clampi((int)d,0,pn-1)];}
-static void marble(int x,int y,int c){disc(x,y,10,0x252018,256);disc(x,y,9,colors[c],256);disc(x-3,y-3,3,0xffffdd,220);}
+static uint32_t marble_frames[5][15][17*17];
+static int marble_ready;
+static void load_marbles(Zip *z){
+ unsigned n=0,w,h;uint8_t *p=zip_read(z,"zuma_game.ro",&n);Resource bank;
+ static const unsigned base[]={100,125,200,150,175};
+ marble_ready=p&&ro_get(p,n,"aBST",9,&bank);
+ for(unsigned c=0;c<5&&marble_ready;c++)for(unsigned f=0;f<15;f++)
+  if(!ro_sprite(bank,base[c]+f,marble_frames[c][f],17*17,&w,&h)||w!=17||h!=17){marble_ready=0;break;}
+ free(p);
+ logf_("Original marble frames: %s",marble_ready?"loaded":"unavailable");
+}
+static unsigned roll_frame;
+static void marble(int x,int y,int c){
+ if(!marble_ready){disc(x,y,10,0x252018,256);disc(x,y,9,colors[c],256);disc(x-3,y-3,3,0xffffdd,220);return;}
+ const uint32_t *src=marble_frames[c][roll_frame%15];
+ for(int yy=0;yy<20;yy++)for(int xx=0;xx<20;xx++){
+  uint32_t v=src[(yy*17/20)*17+xx*17/20];
+  unsigned alpha=v>>24;
+  if(alpha)rect(x+xx-10,y+yy-10,1,1,v,(int)(alpha+(alpha==255)));
+ }
+}
 static void wait_key(void){while(!quit_asked()){int k,a,b,c;if(next_event(&k,&a,&b,&c)&&k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))return;sleep_us(20000);}}
 int game_main(void){
  Zip *z=zip_open("Zuma 1.0.ipg");
  if(!z){message("ZUMA","Put Zuma 1.0.ipg inside the .zuma folder.");wait_key();return 1;}
+ load_marbles(z);
  load_effects(z);
  if(!title_screen(z)){release_effects();zip_close(z);return 0;}
  for(int level=0;level<3&&!quit_asked();level++){
@@ -154,6 +175,7 @@ int game_main(void){
     }
     if(!count){if(!remaining){effect(CLEAR);break;}head=20;balls[count++]=(unsigned char)random_color();remaining--;}
    }
+   roll_frame=(unsigned)(head/2);
    memcpy(fb,bg,sizeof bg);
    for(int i=count-1;i>=0;i--){P p=pos(head-i*20);marble((int)p.x,(int)p.y,balls[i]);}
    int fx=(int)frog.x,fy=(int)frog.y;disc(fx,fy,18,0x285f35,256);disc(fx,fy,14,0x72a34a,256);

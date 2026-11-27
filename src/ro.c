@@ -27,3 +27,41 @@ int ro_plane(Resource r,unsigned *w,unsigned *h,uint32_t pal[256],const uint8_t 
  }
  *pixels=r.data+532;return 1;
 }
+
+/* 16-bit aBST: 512-byte palette, 12-byte descriptors, then row runs
+ * and little-endian packed color words. Zero pairs are padding. */
+int ro_sprite(Resource bank,unsigned id,uint32_t *out,unsigned cap,unsigned *w,unsigned *h){
+ if(!bank.data||bank.size<528||!out||!w||!h)return 0;
+ const uint8_t *d=bank.data;
+ if(be16(d)!=16||be16(d+12)!=0x1000)return 0;
+ unsigned n=be16(d+10),off=528+12*n;
+ if(off>bank.size)return 0;
+ for(unsigned i=0;i<n;i++){
+  const uint8_t *e=d+528+12*i;
+  unsigned width=be16(e+2),height=be16(e+4),rs=be16(e+8),ps=be16(e+10);
+  if(rs>bank.size-off||ps>bank.size-off-rs)return 0;
+  if(be16(e)==id){
+   if(!width||!height||width>1024||height>1024||width*height>cap||be16(e+6)!=256)return 0;
+   memset(out,0,width*height*sizeof(*out));
+   const uint8_t *rows=d+off,*pixels=rows+rs;
+   unsigned ri=0,pi=0;
+   for(unsigned y=0;y<height;y++){
+    unsigned x=0;
+    while(x<width){
+     if(rs-ri<2)return 0;
+     unsigned skip=rows[ri++],run=rows[ri++];
+     if(skip>width-x)return 0;
+     x+=skip;
+     if(run>width-x||run>(ps-pi)/2)return 0;
+     for(unsigned j=0;j<run;j++){
+      unsigned a=pixels[pi++],b=pixels[pi++];
+      out[y*width+x++]=((a&15)*17u<<24)|((a>>4)*17u<<16)|((b>>4)*17u<<8)|((b&15)*17u);
+     }
+    }
+   }
+   *w=width;*h=height;return 1;
+  }
+  off+=rs+ps;
+ }
+ return 0;
+}
