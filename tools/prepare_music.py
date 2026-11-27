@@ -14,7 +14,7 @@ with zipfile.ZipFile(args.ipg) as z:
     for name in ("m1","m2","m4","m5","m6"):
         target=out/(name+".pcm")
         data=subprocess.run(["ffmpeg","-v","error","-i","pipe:0","-f","u8","-ac","1","-ar","22050","pipe:1"],input=z.read(name+".m4a"),capture_output=True,check=True).stdout
-        if not 0<len(data)<4*1024*1024:
+        if not 0<len(data)<5*1024*1024:
             raise ValueError(f"{name}: invalid PCM length {len(data)}")
         target.write_bytes(data)
         print(target,len(data))

@@ -103,7 +103,7 @@ static void music_start(unsigned stage){
  if(!music_volume||!snd_on())return;
  FILE *f=fopen(files[stage%5],"rb");
  if(!f)return;
- unsigned cap=4u*1024u*1024u;
+ unsigned cap=5u*1024u*1024u;
  uint8_t *p=malloc(cap);
  if(p){
   unsigned n=(unsigned)fread(p,1,cap,f);
