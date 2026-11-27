@@ -2,6 +2,7 @@
 #include "ps.h"
 #include "ro.h"
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #define MAX_PATH 4096
 #define MAX_BALL 96
@@ -188,6 +189,31 @@ static void draw_bursts(void){
   draw_special(burst_art[f],38,(int)bursts[i].p.x,(int)bursts[i].p.y);
  }
 }
+/* Native HUD and checkpoint format; no proprietary artwork is embedded. */
+typedef struct {unsigned level,score,lives,best;} Progress;
+static Progress progress_load(void){
+ Progress p={0,0,3,0}; unsigned v[5];
+ FILE *f=fopen("zuma.save","rb");
+ if(f){if(fread(v,sizeof(unsigned),5,f)==5&&v[0]==0x5a554d31u&&v[1]<3&&v[3]>=1&&v[3]<=3)p=(Progress){v[1],v[2],v[3],v[4]};fclose(f);}
+ return p;
+}
+static void progress_save(Progress p){
+ unsigned v[]={0x5a554d31u,p.level,p.score,p.lives,p.best};
+ FILE *f=fopen("zuma.save","wb");
+ if(f){if(fwrite(v,sizeof(unsigned),5,f)!=5)logf_("Checkpoint write failed");fclose(f);}
+}
+static const unsigned short digits[]={0x7b6f,0x2492,0x73e7,0x73cf,0x5bc9,0x79cf,0x79ef,0x7249,0x7bef,0x7bcf};
+static void number(unsigned n,int x,int y){
+ unsigned d[10];int k=0;
+ do{d[k++]=n%10;n/=10;}while(n&&k<10);
+ while(k){unsigned bits=digits[d[--k]];for(int j=0;j<15;j++)if(bits&(1u<<(14-j)))rect(x+j%3*2,y+j/3*2,2,2,0xffe4bd,256);x+=8;}
+}
+static void hud(unsigned score,unsigned level,unsigned lives,int remaining){
+ rect(65,13,245,25,0x302719,256);
+ number(score,76,20);number(level+1,183,20);number(lives,285,20);
+ rect(116,34,143,3,0x55452a,256);
+ rect(116,34,143*(40-clampi(remaining,0,40))/40,3,0xe0b94d,256);
+}
 static void wait_key(void){while(!quit_asked()){int k,a,b,c;if(next_event(&k,&a,&b,&c)&&k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))return;sleep_us(20000);}}
 int game_main(void){
  Zip *z=zip_open("Zuma 1.0.ipg");
@@ -197,8 +223,12 @@ int game_main(void){
  load_special(z);
  load_effects(z);
  if(!title_screen(z)){release_effects();zip_close(z);return 0;}
- unsigned score=0;
- for(int level=0;level<3&&!quit_asked();level++){
+ Progress progress=progress_load();
+ unsigned score=progress.score;
+ for(int level=(int)progress.level;level<3&&!quit_asked();level++){
+  unsigned start_score=score;
+  int retry=0;
+  progress.level=(unsigned)level;progress.score=score;progress_save(progress);
   if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
   unsigned char balls[MAX_BALL],power[MAX_BALL]={0};
   float slow=0,reverse=0,accuracy=0;
@@ -228,9 +258,9 @@ int game_main(void){
    if(!paused){
     update_bursts(dt);
     slow=clampf(slow-dt,0,5);reverse=clampf(reverse-dt,0,3);accuracy=clampf(accuracy-dt,0,5);
-    head=clampf(head+dt*(reverse>0?-32:slow>0?10:26),count*20,pn+20);
+    head=clampf(head+dt*(reverse>0?-32:slow>0?10:26),20,pn+20);
     if(remaining&&count<MAX_BALL&&head-count*20>=20){balls[count]=(unsigned char)random_color();power[count]=(unsigned char)(power_ready&&++spawned%9==0?1+(seed%4):0);count++;remaining--;}
-    if(count&&head>=pn){logf_("Game over; score %u",score);effect(WARNING);message("ZUMA","Game over. Centre to exit.");wait_key();release_effects();zip_close(z);return 0;}
+    if(count&&head>=pn){effect(WARNING);if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);message("ZUMA","Game over. Centre to exit.");wait_key();release_effects();zip_close(z);return 0;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
     if(shot){
      projectile.x+=vel.x*dt;projectile.y+=vel.y*dt;
      if(projectile.x<4||projectile.x>=371||projectile.y<43||projectile.y>=308)shot=0;
@@ -273,7 +303,7 @@ int game_main(void){
       }
      }
     }
-    if(!count){if(!remaining){effect(CLEAR);logf_("Level %d cleared; score %u",level+1,score);break;}head=20;balls[count++]=(unsigned char)random_color();remaining--;}
+    if(!count){if(!remaining){effect(CLEAR);if(score>progress.best)progress.best=score;progress.level=(unsigned)(level+1)%3;progress.score=level==2?0:score;progress_save(progress);logf_("Level %d cleared; score %u",level+1,score);break;}head=20;power[0]=NORMAL;balls[count++]=(unsigned char)random_color();remaining--;}
    }
    roll_frame=(unsigned)(head/2);
    memcpy(fb,bg,sizeof bg);
@@ -289,9 +319,11 @@ int game_main(void){
    }
    draw_bursts();
    if(shot)marble((int)projectile.x,(int)projectile.y,sc);
+   hud(score,(unsigned)level,progress.lives,remaining);
    if(paused)darken(120);
    present(fb);sleep_us(25000);
   }
+  if(retry)level--;
  }
  release_effects();zip_close(z);return 0;
 }
