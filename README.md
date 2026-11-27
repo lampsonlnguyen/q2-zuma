@@ -1,23 +1,19 @@
-# Zuma for Q2 Pod (experimental)
+# Zuma original game emulation — Q2 port in development
 
-Native Q2 adaptation using locally supplied original artwork and track data. The previous Diamond Spiral presentation and hardcoded track have been removed. No original executable is run or distributed.
+This project targets execution of the original ARM Zuma game through FliWheel EAPP high-level emulation, not a rewritten game. Pirates is a reference only. The previous native remake is preserved in the legacy-native-remake branch.
 
-## Build locally
+## Desktop baseline (Ubuntu/WSL)
 
-Place your own `Zuma 1.0.ipg` in the repository root.
-Install clang, lld, make, gcc, zip, unzip and Python 3.
+Install git, Rust/Cargo, build-essential, pkg-config, libasound2-dev, libx11-dev and libxkbcommon-dev. Run:
 
-```sh
-make clean
-make check
-make
-```
+    make check
+    make desktop
+    python3 tools/run_zuma.py --bundle /path/to/Games_RO/44444
 
-Extract dist/q2-zuma.zip directly to the microSD root, replacing the existing .zuma directory. Restart Q2 Pod and open Library > Games > Zuma.
+FliWheel requires an authorized compatible decrypted game directory; an encrypted IPG alone is not supported. The launcher reports this explicitly. No original game code or assets are distributed.
 
-The build requires the IPG and generates asset headers locally. GitHub CI uses synthetic fixtures for logic tests only and does not publish a proprietary-asset ZIP. Old releases are legacy builds.
+Upstream is pinned to 110e74aaf509de62e32f0b1fcb7d6c301b69769a. Its documented Zuma gameplay probe used Zuma 1.1, not the supplied 1.0. Compatibility with 1.0 remains unverified.
 
-## Current scope
+## Q2 status
 
-Three initial single-track levels with original backgrounds and coordinates, native frog and marble rendering, chain spawning, matching, combos, level progression and lives. Original sprite animation, audio, full adventure progression and physical-device validation remain pending. Wheel aims, Centre shoots, side keys swap marbles, Back pauses/exits.
-
+No Q2 card ZIP is produced yet. The desktop runner is the baseline, not a MIPS device build. Next gates: verify the original bundle on desktop, isolate framebuffer/input/audio adapters, cross-compile Rust core for MIPS32 Linux with compatible ABI/sysroot, measure memory and frame timing, then package as a card app. Do not install legacy releases expecting emulation.

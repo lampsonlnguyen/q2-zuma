@@ -1,11 +1,8 @@
-name: Test Zuma native engine
+name: Emulator launcher tests
 on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
-permissions:
-  contents: read
 jobs:
   test:
     runs-on: ubuntu-24.04

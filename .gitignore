@@ -1,5 +1,6 @@
 build/
 dist/
-
 *.ipg
+Games_RO/
 assets/
+__pycache__/
