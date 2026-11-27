@@ -64,17 +64,26 @@ static void release_effects(void){
  snd_stop_all();
  for(int i=0;i<EFFECT_COUNT;i++){free((void *)effects[i].data);effects[i]=(Sound){0};}
 }
+/* Only verified original resource mappings belong in this catalog. */
+typedef struct {const char *archive;unsigned background,track,metadata;} LevelDef;
+static const LevelDef levels[]={
+ {"zuma_levels_0a.ro",1,3512,3563},
+ {"zuma_levels_0a.ro",2,3518,3569},
+ {"zuma_levels_0a.ro",3,3508,3559},
+};
+#define LEVEL_COUNT (sizeof levels / sizeof levels[0])
 static int load(Zip *z,int level){
- static const unsigned ids[]={3512,3518,3508};
+ if(level<0||(unsigned)level>=LEVEL_COUNT)return 0;
+ const LevelDef *def=&levels[level];
  unsigned n,m,w,h;uint32_t pal[256];const uint8_t *pix;Resource art,track,center;
- uint8_t *a=zip_read(z,"zuma_levels_0a.ro",&n),*g=zip_read(z,"zuma_game.ro",&m);
+ uint8_t *a=zip_read(z,def->archive,&n),*g=zip_read(z,"zuma_game.ro",&m);
  int ok=0;
  if(!a||!g)logf_("Level %d: missing archive member",level+1);
- else if(!ro_get(a,n,"aPLN",(unsigned)level+1,&art))logf_("Level %d: background resource missing",level+1);
+ else if(!ro_get(a,n,"aPLN",def->background,&art))logf_("Level %d: background resource missing",level+1);
  else if(!ro_plane(art,&w,&h,pal,&pix))logf_("Level %d: invalid background (%u bytes)",level+1,art.size);
  else if(w!=306||h!=221)logf_("Level %d: unexpected dimensions %u x %u",level+1,w,h);
- else if(!ro_get(g,m,"aLLL",ids[level],&track))logf_("Level %d: path %u missing",level+1,ids[level]);
- else if(!ro_get(g,m,"aLLL",ids[level]+51,&center))logf_("Level %d: metadata %u missing",level+1,ids[level]+51);
+ else if(!ro_get(g,m,"aLLL",def->track,&track))logf_("Level %d: path %u missing",level+1,def->track);
+ else if(!ro_get(g,m,"aLLL",def->metadata,&center))logf_("Level %d: metadata %u missing",level+1,def->metadata);
  else if(center.size<4||track.size<8||track.size%4)logf_("Level %d: invalid metadata/path sizes %u/%u",level+1,center.size,track.size);
  else {ok=1;logf_("Level %d: background %u x %u, path %u bytes, metadata %u bytes",level+1,w,h,track.size,center.size);}
  if(ok){
@@ -88,7 +97,8 @@ static int load(Zip *z,int level){
    float dx=q.x-p.x,dy=q.y-p.y;
    int steps=(int)(fsqrt(dx*dx+dy*dy)+0.5f);
    if(steps>12){logf_("Level %d: path discontinuity at byte %u",level+1,i);ok=0;break;}
-   for(int j=0;j<steps&&pn<MAX_PATH;j++)path[pn++]=(P){p.x+dx*j/steps,p.y+dy*j/steps};
+   if(steps>MAX_PATH-pn){logf_("Level %d: path exceeds capacity",level+1);ok=0;break;}
+   for(int j=0;j<steps;j++)path[pn++]=(P){p.x+dx*j/steps,p.y+dy*j/steps};
   }
   if(pn<300){logf_("Level %d: path too short (%d)",level+1,pn);ok=0;}
   if(ok)logf_("Level %d: loaded %d path samples",level+1,pn);
@@ -172,7 +182,7 @@ typedef struct {unsigned level,score,lives,best;} Progress;
 static Progress progress_load(void){
  Progress p={0,0,3,0}; unsigned v[5];
  FILE *f=fopen("zuma.save","rb");
- if(f){if(fread(v,sizeof(unsigned),5,f)==5&&v[0]==0x5a554d31u&&v[1]<3&&v[3]>=1&&v[3]<=3)p=(Progress){v[1],v[2],v[3],v[4]};fclose(f);}
+ if(f){if(fread(v,sizeof(unsigned),5,f)==5&&v[0]==0x5a554d31u&&v[1]<LEVEL_COUNT&&v[3]>=1&&v[3]<=3)p=(Progress){v[1],v[2],v[3],v[4]};fclose(f);}
  return p;
 }
 static void progress_save(Progress p){
@@ -307,7 +317,7 @@ int game_main(void){
  Progress progress=progress_load();
  if(!title_screen(&progress)){release_effects();zip_close(z);return 0;}
  unsigned score=progress.score;
- for(int level=(int)progress.level;level<3&&!quit_asked();level++){
+ for(int level=(int)progress.level;(unsigned)level<LEVEL_COUNT&&!quit_asked();level++){
   unsigned start_score=score;
   int retry=0;
   progress.level=(unsigned)level;progress.score=score;progress_save(progress);
@@ -387,7 +397,7 @@ int game_main(void){
       }
      }
     }
-    if(!count){if(!remaining){effect(CLEAR);if(score>progress.best)progress.best=score;progress.level=(unsigned)(level+1)%3;progress.score=level==2?0:score;progress_save(progress);logf_("Level %d cleared; score %u",level+1,score);summary_screen(complete_art,40,score);break;}head=20;power[0]=NORMAL;balls[count++]=(unsigned char)random_color();remaining--;}
+    if(!count){if(!remaining){effect(CLEAR);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;progress_save(progress);logf_("Level %d cleared; score %u",level+1,score);summary_screen(complete_art,40,score);break;}head=20;power[0]=NORMAL;balls[count++]=(unsigned char)random_color();remaining--;}
    }
    roll_frame=(unsigned)(head/2);
    memcpy(fb,bg,sizeof bg);
