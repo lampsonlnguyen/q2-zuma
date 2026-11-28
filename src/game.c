@@ -5,6 +5,7 @@
 #include "track.h"
 #include "scoring.h"
 #include "music.h"
+#include "wheel.h"
 #include <pthread.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -18,6 +19,7 @@ static int pn[2],tracks,active_track;
 static unsigned char hidden[2][MAX_PATH];
 static uint32_t bg[VIEW_W*VIEW_H];
 static unsigned seed=1234567;
+static int menu_wheel_threshold=28*16;
 static unsigned stage_colors=5;
 static unsigned random_color(void){seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed%stage_colors;}
 static int le16s(const uint8_t *p){unsigned v=p[0]|((unsigned)p[1]<<8);return v>=32768?(int)v-65536:(int)v;}
@@ -544,7 +546,7 @@ static int menu_choose(const unsigned *ids,int n,int title){
   }
   int k,a,b,c;
   while(next_event(&k,&a,&b,&c)){
-   if(k=='w'){wheel-=a;int step=wheel/12;wheel%=12;if(step){selected=(selected+step%n+n)%n;dirty=1;}}
+   if(k=='w'){int step=wheel_menu_step(&wheel,a,menu_wheel_threshold);if(step){selected=(selected+step%n+n)%n;dirty=1;}}
    if(k=='k'&&a){
     if(b==K_RETURN)return -1;
     if(b==K_PREV||b==K_NEXT){selected=(selected+(b==K_PREV?n-1:1))%n;dirty=1;}
@@ -588,7 +590,7 @@ static int choice(const char *title,const char *const *rows,int n){
   int k,a,b,c;
   while(next_event(&k,&a,&b,&c)){
    int step=0;
-   if(k=='w'){wheel-=a;step=wheel/12;wheel%=12;}
+   if(k=='w'){step=wheel_menu_step(&wheel,a,menu_wheel_threshold);}
    if(k=='k'&&a){
     if(b==K_RETURN)return -1;
     if(b==K_CENTRE){effect(BUTTON);return selected;}
@@ -618,7 +620,7 @@ static int pick_stage(Zip *z){
   int k,a,b,c;
   while(next_event(&k,&a,&b,&c)){
    int step=0;
-   if(k=='w'){wheel-=a;step=wheel/12;wheel%=12;}
+   if(k=='w'){step=wheel_menu_step(&wheel,a,menu_wheel_threshold);}
    if(k=='k'&&a){
     if(b==K_RETURN)return -1;
     if(b==K_CENTRE){effect(BUTTON);return (int)index;}
@@ -676,7 +678,7 @@ static void help_screen(void){
   int k,a,b,c;
   while(next_event(&k,&a,&b,&c)){
    int step=0;
-   if(k=='w'){wheel-=a;step=wheel/12;wheel%=12;}
+   if(k=='w'){step=wheel_menu_step(&wheel,a,menu_wheel_threshold);}
    if(k=='k'&&a){
     if(b==K_RETURN)return;
     if(b==K_PREV)step=-1;
@@ -740,6 +742,11 @@ static int title_screen(Zip *z,Progress *p){
 }
 static void wait_key(void){while(!quit_asked()){int k,a,b,c;if(next_event(&k,&a,&b,&c)&&k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))return;sleep_us(20000);}}
 int game_main(void){
+ FILE *config=fopen("/mnt/data/config.ini","r");
+ int percent=wheel_config(config);
+ if(config)fclose(config);
+ menu_wheel_threshold=wheel_threshold(percent);
+ logf_("Menu wheel sensitivity: %d%%",percent);
  Zip *z=zip_open("Zuma 1.0.ipg");
  if(!z){message("ZUMA","Put Zuma 1.0.ipg inside the .zuma folder.");wait_key();return 1;}
  if(!load_catalog(z)){message("ZUMA","Invalid adventure configuration. See zuma.log.");wait_key();zip_close(z);return 1;}
