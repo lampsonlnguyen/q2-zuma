@@ -1,0 +1,33 @@
+#include "chain.h"
+static float minf(float a,float b){return a<b?a:b;}
+void chain_close_gaps(float *d,const unsigned char *b,int n,float dt){
+ if(dt<=0)return;
+ /* First remove overlaps, preserving leading positions. */
+ for(int i=1;i<n;i++)if(d[i]>d[i-1]-20)d[i]=d[i-1]-20;
+ /* Process from tail to head, translating whole contiguous segments. */
+ for(int i=n-1;i>0;i--){
+  float gap=d[i-1]-d[i]-20;
+  if(gap<=0)continue;
+  if(b[i-1]==b[i]){
+   int first=i-1;
+   while(first>0&&d[first-1]-d[first]<=20.01f)first--;
+   float amount=minf(gap,150*dt);
+   for(int j=first;j<i;j++)d[j]-=amount;
+  }else{
+   int last=i;
+   while(last+1<n&&d[last]-d[last+1]<=20.01f)last++;
+   float amount=minf(gap,55*dt);
+   for(int j=i;j<=last;j++)d[j]+=amount;
+  }
+ }
+}
+float chain_hit_time(float dx,float dy,float vx,float vy,float r){
+ float c=dx*dx+dy*dy-r*r;
+ if(c<=0)return 0;
+ float a=vx*vx+vy*vy,b=dx*vx+dy*vy;
+ if(a<=0||b>=0)return -1;
+ float disc=b*b-a*c;
+ if(disc<0)return -1;
+ float t=c/(-b+__builtin_sqrtf(disc));
+ return t>=0&&t<=1?t:-1;
+}

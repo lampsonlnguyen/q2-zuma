@@ -1,0 +1,19 @@
+#include "chain.h"
+#include <assert.h>
+#include <math.h>
+static void near(float a,float b){assert(fabsf(a-b)<0.001f);}
+int main(void){
+ unsigned char b[]={1,1,1,2};float d[]={100,80,20,0};
+ chain_close_gaps(d,b,4,0.1f);
+ near(d[0],85);near(d[1],65);near(d[2],20);near(d[3],0);
+ chain_close_gaps(d,b,4,1);near(d[0],60);near(d[1],40);
+ unsigned char other[]={1,1,2,2};float e[]={100,80,20,0};
+ chain_close_gaps(e,other,4,0.1f);near(e[0],100);near(e[2],25.5f);near(e[3],5.5f);
+ near(chain_hit_time(-50,0,100,0,20),0.3f);
+ near(chain_hit_time(-50,20,100,0,20),0.5f);
+ near(chain_hit_time(0,0,0,0,20),0);
+ assert(chain_hit_time(-50,21,100,0,20)<0);
+ assert(chain_hit_time(-50,0,-100,0,20)<0);
+ assert(chain_hit_time(-50,0,10,0,20)<0);
+ return 0;
+}

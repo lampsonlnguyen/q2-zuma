@@ -1,6 +1,7 @@
 /* Native Zuma prototype: original level art and track read directly from IPG. */
 #include "ps.h"
 #include "ro.h"
+#include "chain.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -703,14 +704,9 @@ int game_main(void){
     float *dist=chain->dist;
     chain->insert_delay=clampf(chain->insert_delay-dt,0,1);
     for(int i=0;i<count;i++){dist[i]+=movement;float step=dt*180;chain->offset[i]=clampf(chain->offset[i],-100,100);if(chain->offset[i]>0)chain->offset[i]=clampf(chain->offset[i]-step,0,100);else chain->offset[i]=clampf(chain->offset[i]+step,-100,0);}
-    /* Close physical gaps gradually; matching ends attract more quickly. */
-    for(int i=1;i<count;i++){
-     float gap=dist[i-1]-dist[i]-20;
-     if(gap>0){
-      float amount=dt*(balls[i-1]==balls[i]?150:55);
-      dist[i]+=gap<amount?gap:amount;
-     }else if(gap<0)dist[i]=dist[i-1]-20;
-    }
+    /* Matching ends pull the leading contiguous segment backward.
+     * Nonmatching gaps close through forward travel of the rear segment. */
+    chain_close_gaps(dist,balls,count,dt);
     if(count)head=dist[0];
     if(remaining&&count<MAX_BALL&&(!count||dist[count-1]>=20)){
      dist[count]=count?dist[count-1]-20:20;chain->offset[count]=0;
@@ -728,9 +724,8 @@ int game_main(void){
      for(int i=0;i<count;i++){
       if(dist[i]<0)continue;
       P p=pos(dist[i]);float dx=previous.x-p.x,dy=previous.y-p.y;
-      float along=length>0?clampf(-(dx*vx+dy*vy)/length,0,1):0;
-      dx+=along*vx;dy+=along*vy;
-      if(dx*dx+dy*dy<=400&&along<hit_time){hit_time=along;hit_track=active_track;hit_index=i;}
+      float along=chain_hit_time(dx,dy,vx,vy,20);
+      if(along>=0&&along<hit_time){hit_time=along;hit_track=active_track;hit_index=i;}
      }
     }
     }
