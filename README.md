@@ -1,4 +1,4 @@
-# Zuma for Q2 Pod — 1.2.0-beta.1
+# Zuma for Q2 Pod — 1.2.0-alpha.20261127
 
 Native C recreation following Carbon-66/Q2-ChallengerDeep (MIT). Uses your own original IPG at runtime; no original game assets are distributed.
 

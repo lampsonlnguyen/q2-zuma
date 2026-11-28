@@ -11,11 +11,11 @@ jobs:
         with:
           name: q2-zuma
           path: dist/q2-zuma.zip
-      - name: Publish beta after successful build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/beta/1.2.0-beta.2'
+      - name: Publish alpha after successful build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/alpha/1.2.0-alpha.20261127'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view 1.2.0-beta.2 >/dev/null 2>&1 || gh release create 1.2.0-beta.2 dist/q2-zuma.zip --target "$GITHUB_SHA" --prerelease --title "Zuma 1.2.0 Beta 2" --notes "Experimental native recreation. Requires your own Zuma 1.0.ipg. Corrected original background and sprite palettes, polished title menus, compiler fix, expanded adventure and challenge modes, audio controls and optional music. Gameplay fidelity and device testing remain incomplete."
+          gh release view 1.2.0-alpha.20261127 >/dev/null 2>&1 || gh release create 1.2.0-alpha.20261127 dist/q2-zuma.zip --target "$GITHUB_SHA" --prerelease --title "Zuma 1.2.0-alpha.20261127" --notes "Experimental community test build from M16-M19. Includes Help and Game Over navigation, chain and scoring changes, original power-up art, native IPG music decoding, background music worker and Q2 Pod menu wheel sensitivity. Requires your own Zuma 1.0.ipg. Gameplay fidelity, all-map validation and physical Q2 performance remain unverified."
     permissions:
       contents: write

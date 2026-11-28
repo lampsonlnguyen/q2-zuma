@@ -30,7 +30,7 @@
 
 #include "ps.h"
 
-#define VERSION "1.1"
+#define VERSION "1.2.0-alpha.20261127"
 #define APP_DIR "/mnt/mmc/.zuma"
 #define INPUT_SOCK "/tmp/q2-zuma.input.sock"
 #define LOG_FILE "zuma.log"
