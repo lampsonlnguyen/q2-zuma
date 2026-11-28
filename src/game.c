@@ -443,10 +443,11 @@ static void load_special(Zip *z){
  for(unsigned i=0;i<6&&sparkle_ready;i++)sparkle_ready=ro_sprite(bank,466+i,sparkle_art[i],100,&w,&h)&&w==10&&h==10;
  free(p);logf_("Power-up art: %d; burst art: %d; sparkles: %d; shadow: %d",power_ready,burst_ready,sparkle_ready,shadow_ready);
 }
-typedef struct {P p;float age;} Burst;
+typedef struct {P p;float age;int sparkle;} Burst;
 static Burst bursts[32];
 static unsigned burst_cursor;
-static void spawn_burst(P p){bursts[burst_cursor++%32]=(Burst){p,0.001f};}
+static void spawn_burst(P p){bursts[burst_cursor++%32]=(Burst){p,0.001f,0};}
+static void spawn_sparkle(P p){if(sparkle_ready)bursts[burst_cursor++%32]=(Burst){p,0.001f,1};}
 static void update_bursts(float dt){for(int i=0;i<32;i++)if(bursts[i].age>0){bursts[i].age+=dt;if(bursts[i].age>=0.52f)bursts[i].age=0;}}
 static void draw_special(const uint32_t *src,int size,int cx,int cy){
  for(int y=0;y<size;y++)for(int x=0;x<size;x++){
@@ -455,10 +456,14 @@ static void draw_special(const uint32_t *src,int size,int cx,int cy){
  }
 }
 static void draw_bursts(void){
- if(!burst_ready)return;
  for(int i=0;i<32;i++)if(bursts[i].age>0){
-  int f=clampi((int)(bursts[i].age*25),0,12);
-  draw_special(burst_art[f],38,(int)bursts[i].p.x,(int)bursts[i].p.y);
+  if(bursts[i].sparkle&&sparkle_ready){
+   int f=clampi((int)(bursts[i].age*12),0,5);
+   draw_special(sparkle_art[f],10,(int)bursts[i].p.x,(int)bursts[i].p.y);
+  }else if(burst_ready){
+   int f=clampi((int)(bursts[i].age*25),0,12);
+   draw_special(burst_art[f],38,(int)bursts[i].p.x,(int)bursts[i].p.y);
+  }
  }
 }
 /* Native HUD and checkpoint format; no proprietary artwork is embedded. */
@@ -701,6 +706,12 @@ static void stage_intro(unsigned level,unsigned score,unsigned lives,unsigned go
  /* The original temple landscape has not been recovered. Present the actual
   * stage map and localized LEVEL lettering; this transition is reconstructed. */
  memcpy(fb,bg,sizeof bg);
+ for(active_track=0;active_track<tracks;active_track++){
+  P end=pos(pn[active_track]-1);
+  if(skull_ring_ready)rotated_art(skull_ring,44,(int)end.x,(int)end.y,0);
+  rotated_art(skull_art[0],44,(int)end.x,(int)end.y,0);
+ }
+ rotated_art(frog_art[0],52,(int)frog.x,(int)frog.y,-PI/2);
  hud(score,level,lives,0,goal);
  darken(96);
  unsigned id=stages[level].id,temple=id/10,stage=id%10;
@@ -715,6 +726,41 @@ static void stage_intro(unsigned level,unsigned score,unsigned lives,unsigned go
   int k,d,b,c;
   while(next_event(&k,&d,&b,&c))if(k=='k'&&d&&(b==K_CENTRE||b==K_RETURN))return;
   sleep_us(20000);
+ }
+}
+/* The manual says a life is lost when balls reach the skull. Use the
+ * actual skull frames and chain geometry, but the swallow timing is inferred. */
+static void stage_loss_screen(const struct Chain *chains,unsigned level,unsigned score,unsigned lives,unsigned earned,unsigned goal){
+ uint64_t start=now_us();
+ int last_frame=-1;
+ while(!quit_asked()){
+  uint64_t elapsed=now_us()-start;
+  if(elapsed>=1600000u)return;
+  int frame=(int)(elapsed/40000u);
+  if(frame!=last_frame){
+   last_frame=frame;
+   memcpy(fb,bg,sizeof bg);
+   for(active_track=0;active_track<tracks;active_track++){
+    P end=pos(pn[active_track]-1);
+    if(skull_ring_ready)rotated_art(skull_ring,44,(int)end.x,(int)end.y,0);
+    const struct Chain *c=&chains[active_track];
+    float advance=(float)elapsed/1600000.0f*(pn[active_track]+MAX_BALL*20);
+    for(int j=c->count-1;j>=0;j--){
+     float d=c->dist[j]+advance;
+     if(d<0||d>=pn[active_track]||covered(d))continue;
+     P p=pos(d);roll_frame=(unsigned)(d/2);
+     marble_shadow((int)p.x,(int)p.y);marble((int)p.x,(int)p.y,c->balls[j]);
+    }
+    unsigned pose=skull_frames?(unsigned)frame%skull_frames:0;
+    rotated_art(skull_art[pose],44,(int)end.x,(int)end.y,0);
+   }
+   rotated_art(frog_art[0],52,(int)frog.x,(int)frog.y,-PI/2);
+   hud(score,level,lives,earned,goal);
+   present(fb);
+  }
+  int k,d,b,c;
+  while(next_event(&k,&d,&b,&c))if(k=='k'&&d&&(b==K_RETURN||b==K_CENTRE))return;
+  sleep_us(10000);
  }
 }
 static void stage_complete_screen(unsigned score){
@@ -992,6 +1038,7 @@ int game_main(void){
  Progress progress=progress_load();
  unlock_load(progress.level);
  title_again:;
+ if(quit_asked()){release_effects();zip_close(z);return 0;}
  music_start(0);
  progress=progress_load();
  int mode=title_screen(z,&progress);
@@ -1050,7 +1097,7 @@ int game_main(void){
      if(paused)break;
      if(b==K_PLAY){paused=1;break;}
      if(b==K_PREV||b==K_NEXT){int t=loaded;loaded=next;next=t;effect(SWAP);}
-     if(b==K_CENTRE){if(paused)paused=0;else if(!shot){shot=1;gap_shot=0;fire_age=0;projectile=frog;float shot_speed=zuma_shot_speed(accuracy>0);vel=(P){fcos(angle)*shot_speed,fsin(angle)*shot_speed};sc=loaded;loaded=next;next=ammo_color(zuma?remaining_colors(chains,tracks):0);effect(FIRE);}}
+     if(b==K_CENTRE){if(paused)paused=0;else if(!shot){for(int t=0;t<tracks;t++){chains[t].combo=1;chains[t].streak_bonus=0;chains[t].pending_gap=0;}shot=1;gap_shot=0;fire_age=0;projectile=frog;float shot_speed=zuma_shot_speed(accuracy>0);vel=(P){fcos(angle)*shot_speed,fsin(angle)*shot_speed};sc=loaded;loaded=next;next=ammo_color(zuma?remaining_colors(chains,tracks):0);effect(FIRE);}}
     }
     if(k=='t'&&a=='d')angle=fatan2(c-frog.y,b-frog.x);
    }
@@ -1087,7 +1134,7 @@ int game_main(void){
      projectile.x+=vel.x*dt;projectile.y+=vel.y*dt;
 
     }
-    jewel_wait-=dt;if(jewel_life>0){jewel_life-=dt;if(jewel_life<=0)effect(SFX_VANISH);}
+    jewel_wait-=dt;if(jewel_life>0){jewel_life-=dt;if(jewel_life<=0){spawn_sparkle(jewel);effect(SFX_VANISH);}}
     if(jewel_wait<=0){jewel_wait=18;if(!zuma&&sparkle_ready&&bonus_site_count){random_color();jewel=bonus_sites[seed%bonus_site_count];jewel_life=6;effect(SFX_JEWEL);}}
     
     int lost=0,done=1,hit_track=-1,hit_index=-1;
@@ -1146,7 +1193,7 @@ int game_main(void){
     if(!lost&&shot&&jewel_life>0){
      float vx=projectile.x-previous.x,vy=projectile.y-previous.y;
      float contact=chain_hit_time(previous.x-jewel.x,previous.y-jewel.y,vx,vy,15);
-     if(contact>=0&&contact<=hit_time){jewel_life=0;score+=100;score_pop(jewel,100);effect(SFX_COIN);}
+     if(contact>=0&&contact<=hit_time){jewel_life=0;spawn_sparkle(jewel);score+=100;score_pop(jewel,100);effect(SFX_COIN);}
     }
     unsigned frame_clear_distance=0;
     unsigned char remove_ball[2][MAX_BALL]={0};
@@ -1266,8 +1313,39 @@ int game_main(void){
     if(!zuma&&zuma_goal_met(destroyed_points,goal)){zuma=1;effect(CLEAR);logf_("Zuma goal reached: %u/%u",destroyed_points,goal);}
     if(zuma&&!lost)clear_distance+=frame_clear_distance;
     if(zuma&&!lost&&!done)refresh_ammo(remaining_colors(chains,tracks),&loaded,&next);
-    if(lost){finished=1;if(mode==1)resume_clear();music_stop();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);gameover_screen(score,challenge_best[level]);goto title_again;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);gameover_screen(score,progress.best);goto title_again;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
-    if(zuma&&done){finished=1;if(mode==1)resume_clear();unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;logf_("Provisional clear bonus: %u",bonus);music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);stage_complete_screen(score);goto title_again;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);stage_complete_screen(score);if(progress.level==0&&!quit_asked())victory_screen(score);break;}
+    if(lost){
+     finished=1;if(mode==1)resume_clear();music_stop();ambience_stop();effect(WARNING);
+     unsigned remaining=progress.lives>0?progress.lives-1:0;
+     if(mode==2){
+      challenge_record((unsigned)level,score);
+      stage_loss_screen(chains,(unsigned)level,score,0,destroyed_points,goal);
+      if(!quit_asked())gameover_screen(score,challenge_best[level]);
+      goto title_again;
+     }
+     if(score>progress.best)progress.best=score;
+     progress.lives=remaining;
+     if(!remaining){
+      progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);
+      stage_loss_screen(chains,(unsigned)level,score,0,destroyed_points,goal);
+      if(!quit_asked())gameover_screen(score,progress.best);
+      goto title_again;
+     }
+     progress.score=start_score;progress_save(progress);
+     stage_loss_screen(chains,(unsigned)level,score,remaining,destroyed_points,goal);
+     score=start_score;retry=1;break;
+    }
+    if(zuma&&done){finished=1;if(mode==1)resume_clear();unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;logf_("Provisional clear bonus: %u",bonus);music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);stage_complete_screen(score);goto title_again;}unsigned following=zuma_next_stage((unsigned)level,LEVEL_COUNT);
+     int victory=following==LEVEL_COUNT;
+     if(!victory)unlock_stage(following);
+     if(score>progress.best)progress.best=score;
+     progress.level=victory?0:following;
+     progress.score=victory?0:score;
+     if(victory)progress.lives=3;
+     progress_save(progress);
+     logf_("Stage %u cleared; score %u",stages[level].id,score);
+     stage_complete_screen(score);
+     if(victory){if(!quit_asked())victory_screen(score);goto title_again;}
+     break;}
    }
    memcpy(fb,bg,sizeof bg);
    for(active_track=0;active_track<tracks;active_track++){

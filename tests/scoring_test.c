@@ -26,5 +26,10 @@ int main(void){
  assert(zuma_streak_bonus(100)==100);
  assert(zuma_destroyed_points(3)==30);
  assert(zuma_destroyed_points(5)==50);
+ assert(zuma_next_stage(0,76)==1);
+ assert(zuma_next_stage(74,76)==75);
+ assert(zuma_next_stage(75,76)==76);
+ assert(zuma_next_stage(76,76)==76);
+ assert(zuma_next_stage(0,0)==0);
  return 0;
 }

@@ -47,8 +47,10 @@ int main(int argc,char **argv){
  memcpy(fb,title_bg,sizeof title_bg);
  for(int i=0;i<6;i++)menu_button((unsigned)i,i,i==0,1);
  unsigned title_hash=frame_hash();assert(title_hash!=splash_hash);
- unsigned dual=0;
+ unsigned dual=0,temples=0,previous_temple=0;
  for(unsigned i=0;i<LEVEL_COUNT;i++){
+  unsigned temple=stages[i].id/10;
+  if(temple!=previous_temple){assert(temple==previous_temple+1);temples++;previous_temple=temple;}
   assert(load(z,(int)i));
   assert(tracks==1||tracks==2);
   dual+=(tracks==2);
@@ -76,6 +78,7 @@ int main(int argc,char **argv){
   hud(12345,i,3,0,stages[i].goal);
   assert(frame_hash()!=bare);
  }
+ assert(temples==13&&stages[LEVEL_COUNT-1].id==131&&stages[LEVEL_COUNT-1].map==21&&dual==12);
  printf("PASS: %u native stage loads/renders (%u dual-track stages); splash=%08x title=%08x\n",LEVEL_COUNT,dual,splash_hash,title_hash);
  zip_close(z);return 0;
 }

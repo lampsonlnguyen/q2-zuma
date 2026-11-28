@@ -26,3 +26,5 @@ unsigned zuma_streak_bonus(unsigned streak){
 
 /* Provisional unit: a destroyed marble contributes its base value only. */
 unsigned zuma_destroyed_points(unsigned balls){return balls*10u;}
+
+unsigned zuma_next_stage(unsigned index,unsigned count){return index<count?index+1:count;}
