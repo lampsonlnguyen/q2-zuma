@@ -29,7 +29,8 @@ uint64_t now_us(void);
 void sleep_us(unsigned us);
 void present(const uint32_t *frame);      /* a VIEW_W x VIEW_H XRGB frame onto the panel */
 int quit_asked(void);
-int next_event(int *kind, int *a, int *b, int *c); /* 'k' (a 1 down/0 up, b code), 't' (a 'd'/'m'/'u', b x, c y), 'w' (a travel) */
+int next_event(int *kind, int *a, int *b, int *c); /* 'k' key, 't' touch, 'w' wheel, 'n' menu step, 'a' aim vector (b,c) */
+void input_game(int game); /* Q2 Devices: 1 gameplay, 0 menu/transition */
 void logf_(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void ui_label(const char *s,int cx,int y,int scale,uint32_t color);
 void message(const char *title, const char *body); /* a full-screen note, with the platform's own font */

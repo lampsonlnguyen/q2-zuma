@@ -723,7 +723,7 @@ static int menu_choose(const unsigned *ids,int n,int title){
   }
   int k,a,b,c;
   while(next_event(&k,&a,&b,&c)){
-   if(k=='w'){int step=wheel_menu_step(&wheel,a,menu_wheel_threshold);if(step){selected=(selected+step%n+n)%n;dirty=1;}}
+   if(k=='w'||k=='n'){int step=k=='n'?a:wheel_menu_step(&wheel,a,menu_wheel_threshold);if(step){selected=(selected+step%n+n)%n;dirty=1;}}
    if(k=='k'&&a){
     if(b==K_RETURN)return -1;
     if(title&&music_menu_key(b))continue;
@@ -987,6 +987,7 @@ static int choice_at(const char *title,const char *const *rows,int n,int initial
   int k,a,b,c;
   while(next_event(&k,&a,&b,&c)){
    int step=0;
+   if(k=='n')step=a;
    if(k=='w')step=wheel_menu_step(&wheel,a,menu_wheel_threshold);
    if(k=='k'&&a){
     if(b==K_RETURN)return -1;
@@ -1022,6 +1023,7 @@ static int pick_stage(Zip *z){
   int k,a,b,c;
   while(next_event(&k,&a,&b,&c)){
    int step=0;
+   if(k=='n')step=a;
    if(k=='w'){step=wheel_menu_step(&wheel,a,menu_wheel_threshold);}
    if(k=='k'&&a){
     if(b==K_RETURN)return -1;
@@ -1091,6 +1093,7 @@ static void help_screen(void){
   int k,a,b,c;
   while(next_event(&k,&a,&b,&c)){
    int step=0;
+   if(k=='n')step=a;
    if(k=='w'){step=wheel_menu_step(&wheel,a,menu_wheel_threshold);}
    if(k=='k'&&a){
     if(b==K_RETURN)return;
@@ -1186,6 +1189,7 @@ int game_main(void){
  Progress progress=progress_load();
  unlock_load(progress.level);
  title_again:;
+ input_game(0);
  if(quit_asked()){release_effects();zip_close(z);return 0;}
  music_start(0);
  progress=progress_load();
@@ -1241,12 +1245,14 @@ int game_main(void){
   unsigned frames=0,late_frames=0,max_frame=0,sim_total=0,draw_total=0,present_total=0,work_total=0;
   rotation_hits=rotation_misses=0;
   uint64_t stats_start=last;
+  input_game(1);
   while(!quit_asked()){
    uint64_t frame_start=now_us();
    music_poll();
    int k,a,b,c;
    while(next_event(&k,&a,&b,&c)){
     if(k=='w')angle-=a*TAU/200;
+    if(k=='a')angle=fatan2((float)c,(float)b);
     if(k=='k'&&a){
      if(b==K_RETURN){paused=1;}
      if(paused)break;
@@ -1257,6 +1263,7 @@ int game_main(void){
     if(k=='t'&&a=='d')angle=fatan2(c-frog.y,b-frog.x);
    }
    if(paused){
+    input_game(0);
     ambience_stop();
     static const char *const pause_rows[]={"CONTINUE GAME","VOLUME","OPTIONS","ABANDON GAME","EXIT & SAVE"};
     for(;;){
@@ -1272,6 +1279,7 @@ int game_main(void){
      break;
     }
     if(exit_save)break;
+    input_game(1);
     paused=0;music_apply();ambience_start();last=now_us();
    }
    angle=wrap_pi(angle);
@@ -1470,6 +1478,7 @@ int game_main(void){
     if(zuma&&!lost)clear_distance+=frame_clear_distance;
     if(zuma&&!lost&&!done)refresh_ammo(remaining_colors(chains,tracks),&loaded,&next);
     if(lost){
+     input_game(0);
      finished=1;if(mode==1)resume_clear();music_stop();ambience_stop();effect(WARNING);
      unsigned remaining=progress.lives>0?progress.lives-1:0;
      if(mode==2){
@@ -1490,7 +1499,7 @@ int game_main(void){
      stage_loss_screen(chains,(unsigned)level,score,remaining,destroyed_points,goal);
      score=start_score;retry=1;break;
     }
-    if(zuma&&done){finished=1;if(mode==1)resume_clear();unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;if(mode==1){unsigned lives=zuma_award_lives(score,&progress.life_milestone,progress.lives);if(lives>progress.lives){progress.lives=lives;effect(SFX_EXTRA_LIFE);}}logf_("Provisional clear bonus: %u",bonus);music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);stage_complete_screen(score);goto title_again;}unsigned following=zuma_next_stage((unsigned)level,LEVEL_COUNT);
+    if(zuma&&done){input_game(0);finished=1;if(mode==1)resume_clear();unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;if(mode==1){unsigned lives=zuma_award_lives(score,&progress.life_milestone,progress.lives);if(lives>progress.lives){progress.lives=lives;effect(SFX_EXTRA_LIFE);}}logf_("Provisional clear bonus: %u",bonus);music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);stage_complete_screen(score);goto title_again;}unsigned following=zuma_next_stage((unsigned)level,LEVEL_COUNT);
      int victory=following==LEVEL_COUNT;
      if(!victory)unlock_stage(following);
      if(score>progress.best)progress.best=score;
@@ -1551,6 +1560,7 @@ int game_main(void){
    }
    if(work<25000u)sleep_us(25000u-work);
   }
+  input_game(0);
   if(exit_save||quit_asked()){
    if(!finished&&mode==1){
     Resume saved={0};

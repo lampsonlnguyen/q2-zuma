@@ -30,6 +30,7 @@
 
 #include "ps.h"
 #include "render_fast.h"
+#include "pad.h"
 
 #define VERSION "1.2.0-beta.4"
 #define APP_DIR "/mnt/mmc/.zuma"
@@ -197,7 +198,29 @@ void message(const char *title, const char *body) {
 /* ---------------------------------------------------------------------------------------------
  * Input */
 
-static int sock = -1;
+static int sock = -1, pad_sock = -1;
+#define PAD_SOCK "/tmp/q2-devices.pad"
+static Pad pad;
+void input_game(int game){pad_mode(&pad,game);}
+static int pad_event(int *kind,int *a,int *b,int *c){
+    PadEvent e;
+    /* Drain pending edges before reading another report; bound malformed or
+     * unchanged traffic, and prioritize physical Q2 input in next_event. */
+    if(pad.index>=pad.count){
+        char msg[96];
+        for(int i=0;pad_sock>=0&&i<16;i++){
+            ssize_t n=recv(pad_sock,msg,sizeof msg,MSG_DONTWAIT);
+            if(n<=0)break;
+            if(n>=(ssize_t)sizeof msg)continue;
+            int valid=1;for(ssize_t j=0;j<n;j++)if(!msg[j])valid=0;
+            if(!valid)continue;
+            msg[n]=0;
+            if(pad_report(&pad,msg,now_us())&&pad.count)break;
+        }
+    }
+    if(!pad_next(&pad,now_us(),&e))return 0;
+    *kind=e.kind;*a=e.a;*b=e.b;*c=e.c;return 1;
+}
 
 int next_event(int *kind, int *a, int *b, int *c) {
     char m[64], ch = 0;
@@ -218,7 +241,7 @@ int next_event(int *kind, int *a, int *b, int *c) {
             return 1;
         }
     }
-    return 0;
+    return pad_event(kind,a,b,c);
 }
 
 static int input_open(void) {
@@ -231,6 +254,22 @@ static int input_open(void) {
     return sock >= 0 && !bind(sock, (const struct sockaddr *)&addr, sizeof addr);
 }
 
+/* Only one foreground card game runs at a time. Remove a stale socket
+ * left by a terminated game; the normal exit unlinks only our own socket. */
+static void pad_open(void){
+    struct sockaddr_un addr;
+    memset(&addr,0,sizeof addr);
+    addr.sun_family=AF_UNIX;
+    strcpy(addr.sun_path,PAD_SOCK);
+    pad_sock=socket(AF_UNIX,SOCK_DGRAM|SOCK_CLOEXEC,0);
+    if(pad_sock<0)return;
+    unlink(PAD_SOCK);
+    if(bind(pad_sock,(const struct sockaddr *)&addr,sizeof addr)){
+        close(pad_sock);pad_sock=-1;
+        logf_("Bluetooth controller socket unavailable; Q2 controls remain active");
+    }else logf_("Q2 Devices controller socket ready: %s",PAD_SOCK);
+}
+
 /* ---------------------------------------------------------------------------------------------
  * Start and end */
 
@@ -238,6 +277,7 @@ static void cleanup(void) {
     snd_shutdown();
     fb_close();
     if (sock >= 0) close(sock), sock = -1, unlink(INPUT_SOCK);
+    if (pad_sock >= 0) close(pad_sock), pad_sock = -1, unlink(PAD_SOCK);
 }
 
 /* /proc/meminfo's MemAvailable in KB; -1 unknown */
@@ -292,6 +332,7 @@ int main(int argc, char **argv) {
     if (black) present(black), present(black), free(black);
     snd_start(argc > 1 ? argv[1] : 0, argc > 2 ? argv[2] : 0);
 
+    pad_open();
     uint64_t t0 = now_us();
     int status = game_main();
     printf("Ended after %llu s\n", (unsigned long long)((now_us() - t0) / 1000000));

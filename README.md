@@ -13,3 +13,7 @@ Beta feedback: include `zuma.log`, firmware version, stage number, music setting
 ### Q2 Pod shortcut icon
 
 The package includes the restored original custom 52×52 and 40×40 list icons and 96×96 `pane.png` from the earlier icon set (commit ad04e33). Q2 Pod 1.9.6 uses the pane image's alpha mask for its theme colors. Set Zuma as the Shortcut in System settings → Display → Appearance, then highlight Shortcut on Split Home. No manifest change or original IPG artwork is required. Earlier firmware ignores the pane file.
+
+### Bluetooth gamepad (Q2 Pod 1.9.6+)
+
+Install [Devices](https://github.com/DiamondBond/q2-devices) from the Q2 Pod App Store (the `needs=devices` manifest dependency requests it automatically when installed through the store). Pair a supported Bluetooth Classic controller in System settings → Bluetooth. Left stick (right stick fallback) or D-pad aims directly; A/RT shoots; X/LB/RB/LT swaps; B/View/Y/Menu pauses. In menus, left stick or D-pad navigate (held repeats), A selects, B/View goes back; Y/Menu controls music where supported, LB/RB change tracks or act as Previous/Next. Xbox/Guide is handled by Devices as firmware Return, including hold-to-exit. Clickwheel and touchscreen remain available. Bluetooth LE-only controllers and typing keyboards are not supported by Devices. If installing the ZIP manually, install Devices separately. No gameview change is needed for Zuma's existing audio=1 game host.

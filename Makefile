@@ -28,6 +28,8 @@ check:
 	cc -Wall -Wextra -Werror -Isrc tests/render_fast_test.c src/render_fast.c -o /tmp/q2-zuma-render-fast-test
 	/tmp/q2-zuma-render-fast-test
 	PYTHONDONTWRITEBYTECODE=1 python3 tests/icon_test.py
+	cc -Wall -Wextra -Werror -Isrc tests/pad_test.c src/pad.c -o /tmp/q2-zuma-pad-test
+	/tmp/q2-zuma-pad-test
 IPG ?= Zuma 1.0.ipg
 check-ipg: check
 	python3 tools/audit_ipg.py "$(IPG)"
