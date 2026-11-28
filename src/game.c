@@ -590,7 +590,7 @@ static int menu_choose(const unsigned *ids,int n,int title){
  while(!quit_asked()){
   /* Original eye frames 507-509 align at (89,172) in the title plane.
    * Frame position matched to the archive image; blink cadence is inferred. */
-  unsigned phase=(unsigned)((now_us()-animation_start)%4000000u);
+  unsigned phase=(unsigned)(now_us()-animation_start)%4000000u;
   int eye=phase<3600000u?0:phase<3700000u?1:phase<3850000u?2:1;
   if(title&&title_eye_ready&&eye!=last_eye){last_eye=eye;dirty=1;}
   if(dirty){
@@ -627,7 +627,7 @@ static void stage_complete_screen(unsigned score){
  uint64_t start=now_us();
  for(;;){
   if(quit_asked())return;
-  unsigned next_age=(unsigned)((now_us()-start)/90000u);
+  unsigned next_age=(unsigned)(now_us()-start)/90000u;
   if(next_age>6)next_age=6;
   if(!age||next_age+1!=age){
    age=next_age+1;
