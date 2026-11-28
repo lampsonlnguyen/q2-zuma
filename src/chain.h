@@ -7,6 +7,10 @@ float chain_hit_time(float dx,float dy,float vx,float vy,float radius);
 int chain_run(const float *dist,const unsigned char *balls,int count,int index,int *lo,int *hi);
 /* Earliest run of at least three; zero if none. */
 int chain_first_match(const float *dist,const unsigned char *balls,int count,int *lo,int *hi);
+/* Automatic cascades require both logical and animated contact. */
+int chain_reconnect_match(const float *dist,const float *offset,const unsigned char *balls,int count,int *lo,int *hi);
+/* Whether either logical or displayed positions still have an open gap. */
+int chain_has_gap(const float *dist,const float *offset,int count);
 /* Mask of colors remaining in a chain; ignore invalid values. */
 unsigned chain_color_mask(const unsigned char *balls,int count,unsigned colors);
 /* Map a random draw uniformly onto the allowed colors. */

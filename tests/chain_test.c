@@ -23,6 +23,32 @@ int main(void){
  assert(chain_first_match(distances,colors,7,&lo,&hi)==3&&lo==0&&hi==2);
  assert(!chain_run(distances,colors,7,7,&lo,&hi));
  assert(!chain_first_match(distances,colors,2,&lo,&hi));
+ /* Reconnection must wait for the rendered positions, not merely the
+  * target distances. Direct shot matching retains its logical semantics. */
+ float settled[]={100,80,60,40,20};
+ float anim[]={0,0,-12,-12,-12};
+ unsigned char match[]={2,2,2,3,3};
+ assert(chain_run(settled,match,5,1,&lo,&hi)==3);
+ assert(chain_has_gap(settled,anim,5));
+ assert(!chain_reconnect_match(settled,anim,match,5,&lo,&hi));
+ assert(lo==0&&hi==-1);
+ anim[2]=anim[3]=anim[4]=-1;
+ assert(!chain_has_gap(settled,anim,5));
+ assert(chain_reconnect_match(settled,anim,match,5,&lo,&hi)==3&&lo==0&&hi==2);
+ /* Visual contact alone cannot bridge a logical gap. */
+ float open[]={100,80,45};float drawn[]={0,0,15};
+ assert(chain_has_gap(open,drawn,3));
+ assert(!chain_reconnect_match(open,drawn,match,3,&lo,&hi));
+ assert(!chain_has_gap(open,drawn,0));
+ assert(!chain_reconnect_match(open,drawn,match,0,&lo,&hi));
+ /* Multiple gaps close without reversing order or overlapping balls. */
+ float multi[]={200,180,120,100,40,20};
+ unsigned char mc[]={1,1,1,2,3,3};
+ for(int frame=0;frame<120;frame++){
+  chain_close_gaps(multi,mc,6,0.025f);
+  for(int i=1;i<6;i++)assert(multi[i-1]-multi[i]>=19.999f);
+ }
+ assert(!chain_has_gap(multi,0,6));
  unsigned char remaining[]={1,4,4,6,255};
  assert(chain_color_mask(remaining,5,6)==((1u<<1)|(1u<<4)));
  assert(chain_color_mask(remaining,0,6)==0);

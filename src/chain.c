@@ -49,6 +49,26 @@ int chain_first_match(const float *d,const unsigned char *b,int n,int *lo,int *h
  *lo=0;*hi=-1;return 0;
 }
 
+/* A logical gap can close before insertion offsets have settled.  Keep
+ * these checks in track coordinates so nearby loops do not become neighbors. */
+static int connected(const float *d,const float *offset,int i){
+ return d[i-1]-d[i]<=21.0f &&
+  (!offset||(d[i-1]+offset[i-1])-(d[i]+offset[i])<=21.0f);
+}
+int chain_reconnect_match(const float *d,const float *offset,const unsigned char *b,int n,int *lo,int *hi){
+ for(int i=0;i<n;){
+  int end=i;
+  while(end+1<n&&b[end+1]==b[i]&&connected(d,offset,end+1))end++;
+  if(end-i>=2){*lo=i;*hi=end;return end-i+1;}
+  i=end+1;
+ }
+ *lo=0;*hi=-1;return 0;
+}
+int chain_has_gap(const float *d,const float *offset,int n){
+ for(int i=1;i<n;i++)if(!connected(d,offset,i))return 1;
+ return 0;
+}
+
 unsigned chain_color_mask(const unsigned char *balls,int count,unsigned colors){
  unsigned mask=0;
  if(colors>6)colors=6;

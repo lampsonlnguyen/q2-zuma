@@ -1258,7 +1258,7 @@ int game_main(void){
      if(paused)break;
      if(b==K_PLAY){paused=1;break;}
      if(b==K_PREV||b==K_NEXT){int t=loaded;loaded=next;next=t;effect(SWAP);}
-     if(b==K_CENTRE){if(paused)paused=0;else if(!shot){for(int t=0;t<tracks;t++){chains[t].combo=1;chains[t].streak_bonus=0;chains[t].pending_gap=0;}shot=1;gap_shot=0;fire_age=0;projectile=frog;float shot_speed=zuma_shot_speed(accuracy>0);vel=(P){fcos(angle)*shot_speed,fsin(angle)*shot_speed};sc=loaded;loaded=next;next=ammo_color(zuma?remaining_colors(chains,tracks):0);effect(FIRE);}}
+     if(b==K_CENTRE){if(paused)paused=0;else if(!shot){shot=1;gap_shot=0;fire_age=0;projectile=frog;float shot_speed=zuma_shot_speed(accuracy>0);vel=(P){fcos(angle)*shot_speed,fsin(angle)*shot_speed};sc=loaded;loaded=next;next=ammo_color(zuma?remaining_colors(chains,tracks):0);effect(FIRE);}}
     }
     if(k=='t'&&a=='d')angle=fatan2(c-frog.y,b-frog.x);
    }
@@ -1398,15 +1398,16 @@ int game_main(void){
       chain->streak_bonus=zuma_streak_bonus(streak);
      }else{streak=0;chain->streak_bonus=0;}
     }
-    /* Reconnection can trigger a new match only once the gap is closed. */
-    if(hi-lo<2)chain_first_match(dist,balls,count,&lo,&hi);
+    /* Reactions wait for logical and animated neighbors to reconnect.
+     * Direct shot matches above remain immediate; a shot in flight does not
+     * reset an existing cascade, including one on the other track. */
+    if(hi-lo<2)chain_reconnect_match(dist,chain->offset,balls,count,&lo,&hi);
     if(hi-lo>=2&&chain->insert_delay<=0){
      match_center[active_track]=(lo+hi)/2;
      match_combo[active_track]=combo;
      for(int j=lo;j<=hi;j++)remove_ball[active_track][j]=1;
     }else{
-     int gaps=0;for(int i=1;i<count;i++)if(dist[i-1]-dist[i]>21)gaps=1;
-     if(!gaps){chain->combo=1;if(chain->insert_delay<=0)chain->pending_gap=0;}
+     if(!chain_has_gap(dist,chain->offset,count)){chain->combo=1;if(chain->insert_delay<=0)chain->pending_gap=0;}
     }
     chain->count=count;chain->head=count?dist[0]:0;
     }
