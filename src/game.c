@@ -530,10 +530,10 @@ static void hud(unsigned score,unsigned level,unsigned lives,unsigned earned,uns
 /* Original menu button art: bank 2 contains separate labels and stone plates. */
 typedef struct {uint32_t plate[120*46],label[120*46];unsigned h;} MenuArt;
 static MenuArt menu_art[6];
-static uint32_t title_eye[3][52*27],stage_letters[5][19*40];
+static uint32_t stage_letters[5][19*40];
 static const int stage_letter_width[]={18,13,19,18,15};
-static int title_eye_ready,stage_letters_ready;
-static uint32_t title_bg[VIEW_W*VIEW_H],dialog_bg[VIEW_W*VIEW_H],original_buttons[3][83*24],instructions_art[240*21],gameover_art[240*20],scores_art[240*21],complete_art[240*40];
+static int stage_letters_ready;
+static uint32_t title_bg[VIEW_W*VIEW_H],dialog_bg[VIEW_W*VIEW_H],original_buttons[3][83*24],original_buttons_idle[3][83*24],instructions_art[240*21],gameover_art[240*20],scores_art[240*21],complete_art[240*40];
 enum {TITLE_X=ORIGINAL_X,TITLE_Y=ORIGINAL_Y,TITLE_W=ORIGINAL_W,TITLE_H=ORIGINAL_H};
 static const int menu_rows[]={23,58,87,114,143,176};
 static int menu_x(int x){return TITLE_X+x*TITLE_W/320;}
@@ -549,14 +549,11 @@ static int menu_load(Zip *z){
   menu_art[i].h=heights[i];
   ok=menu_exact(bank,437+2*i,menu_art[i].plate,120,heights[i])&&menu_exact(bank,436+2*i,menu_art[i].label,120,heights[i]);
  }
- ok=ok&&ro_get(p,n,"aBST",1,&bank)&&menu_exact(bank,453,original_buttons[0],83,24)&&menu_exact(bank,451,original_buttons[1],83,24)&&menu_exact(bank,465,original_buttons[2],83,24)&&menu_exact(bank,456,instructions_art,240,21)&&menu_exact(bank,457,gameover_art,240,20)&&menu_exact(bank,454,scores_art,240,21)&&menu_exact(bank,505,complete_art,240,40);
+ ok=ok&&ro_get(p,n,"aBST",1,&bank)&&menu_exact(bank,453,original_buttons[0],83,24)&&menu_exact(bank,451,original_buttons[1],83,24)&&menu_exact(bank,465,original_buttons[2],83,24)&&menu_exact(bank,452,original_buttons_idle[0],83,24)&&menu_exact(bank,450,original_buttons_idle[1],83,24)&&menu_exact(bank,464,original_buttons_idle[2],83,24)&&menu_exact(bank,456,instructions_art,240,21)&&menu_exact(bank,457,gameover_art,240,20)&&menu_exact(bank,454,scores_art,240,21)&&menu_exact(bank,505,complete_art,240,40);
  stage_letters_ready=ok;
  for(unsigned i=0;i<5&&stage_letters_ready;i++)
   stage_letters_ready=menu_exact(bank,500+i,stage_letters[i],(unsigned)stage_letter_width[i],40);
  free(p);p=zip_read(z,"zuma_title.ro",&n);
- title_eye_ready=p&&ro_get(p,n,"aBST",3,&bank);
- for(unsigned i=0;i<3&&title_eye_ready;i++)
-  title_eye_ready=menu_exact(bank,507+i,title_eye[i],52,27);
  ok=ok&&p&&ro_get(p,n,"aPLN",1,&r)&&r.size==532+320*240*2;
  if(ok)for(int y=0;y<TITLE_H;y++)for(int x=0;x<TITLE_W;x++){
   const uint8_t *s=r.data+532+2*((y*240/TITLE_H)*320+x*320/TITLE_W);unsigned v=((unsigned)s[0]<<8)|s[1];
@@ -586,18 +583,10 @@ static void menu_button(unsigned id,int row,int selected,int title){
 /* Returns an action index, or -1 on Back/termination. */
 static int menu_choose(const unsigned *ids,int n,int title){
  int selected=0,wheel=0,dirty=1;
- uint64_t animation_start=now_us();
- int last_eye=-1;
  while(!quit_asked()){
-  /* Original eye frames 507-509 align at (89,172) in the title plane.
-   * Frame position matched to the archive image; blink cadence is inferred. */
-  unsigned phase=(unsigned)(now_us()-animation_start)%4000000u;
-  int eye=phase<3600000u?0:phase<3700000u?1:phase<3850000u?2:1;
-  if(title&&title_eye_ready&&eye!=last_eye){last_eye=eye;dirty=1;}
   if(dirty){
    if(title){
     memcpy(fb,title_bg,sizeof title_bg);
-    if(title_eye_ready)original_blit(title_eye[eye],52,27,89,172);
    }else {memcpy(fb,bg,sizeof bg);darken(170);}
    for(int i=0;i<n;i++)menu_button(ids[i],i,i==selected,title);
    present(fb);dirty=0;
@@ -670,8 +659,8 @@ static void dialog_panel(void){
  rect(53,57,269,206,0x4c5944,256);
  rect_frame(53,57,269,206,0xa9a68a,256);
 }
-static void dialog_button(int id,int cx,int y){
- hud_blit(original_buttons[id],83,24,cx-41,y,83,24,83);
+static void dialog_button(int id,int cx,int y,int selected){
+ hud_blit(selected?original_buttons[id]:original_buttons_idle[id],83,24,cx-41,y,83,24,83);
 }
 
 static int choice(const char *title,const char *const *rows,int n){
@@ -776,8 +765,8 @@ static void help_screen(void){
    char footer[32];snprintf(footer,sizeof footer,"PAGE %d / 4",page+1);
    ui_label(footer,187,225,1,0xf5d77e);
    ui_label("PREV",76,250,1,0xe3ce9c);
-   dialog_button(2,187,239);
-   if(page<3)dialog_button(1,287,239);
+   dialog_button(2,187,239,page==3);
+   if(page<3)dialog_button(1,287,239,1);
    present(fb);dirty=0;
   }
   int k,a,b,c;
@@ -791,7 +780,7 @@ static void help_screen(void){
     if(b==K_CENTRE){if(page==3)return;step=1;}
    }
    if(k=='t'&&a=='d'&&c>=239&&c<273&&b>=35&&b<340){
-    if(b<125)step=-1;else if(b>=250)step=1;else return;
+    if(b<125)step=-1;else if(b>=246){if(page<3)step=1;}else if(b>=146&&b<229)return;
    }
    if(step){page=clampi(page+step,0,3);dirty=1;effect(BUTTON);}
   }
@@ -805,7 +794,7 @@ static void gameover_screen(unsigned score,unsigned best){
  number(score,164,120);
  ui_label("BEST SCORE",187,167,1,0xf5d77e);
  number(best,164,182);
- dialog_button(2,187,238);
+ dialog_button(2,187,238,1);
  present(fb);
  while(!quit_asked()){
   int k,a,b,c;
@@ -833,7 +822,16 @@ static int title_screen(Zip *z,Progress *p){
   }
  }
 }
-static void wait_key(void){while(!quit_asked()){int k,a,b,c;if(next_event(&k,&a,&b,&c)&&k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))return;sleep_us(20000);}}
+static void wait_key(void){
+ while(!quit_asked()){
+  int k,a,b,c;
+  while(next_event(&k,&a,&b,&c)){
+   if(k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))return;
+   if(k=='t'&&a=='d'&&b>=146&&b<229&&c>=238&&c<262)return;
+  }
+  sleep_us(20000);
+ }
+}
 int game_main(void){
  FILE *config=fopen("/mnt/data/config.ini","r");
  int percent=wheel_config(config);
