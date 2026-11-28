@@ -13,6 +13,8 @@ check:
 	/tmp/q2-zuma-music-test
 	cc -Wall -Wextra -Werror -Isrc tests/wheel_test.c src/wheel.c -o /tmp/q2-zuma-wheel-test
 	/tmp/q2-zuma-wheel-test
+	cc -Wall -Wextra -Werror -Isrc tests/splash_test.c src/splash.c -o /tmp/q2-zuma-splash-test
+	/tmp/q2-zuma-splash-test
 clean:
 	rm -rf build dist
 .PHONY: all check clean

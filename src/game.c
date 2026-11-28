@@ -6,6 +6,7 @@
 #include "scoring.h"
 #include "music.h"
 #include "wheel.h"
+#include "splash.h"
 #include <pthread.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -841,6 +842,13 @@ int game_main(void){
  logf_("Menu wheel sensitivity: %d%%",percent);
  Zip *z=zip_open("Zuma 1.0.ipg");
  if(!z){message("ZUMA","Put Zuma 1.0.ipg inside the .zuma folder.");wait_key();return 1;}
+ unsigned splash_size=0;
+ uint8_t *splash=zip_read(z,"Zuma.raw.lcd5",&splash_size);
+ int splash_ok=splash_draw(splash,splash_size,fb,VIEW_W,VIEW_H);
+ free(splash);
+ uint64_t splash_start=now_us();
+ if(splash_ok)present(fb);
+ else logf_("Original launch image unavailable");
  if(!load_catalog(z)){message("ZUMA","Invalid adventure configuration. See zuma.log.");wait_key();zip_close(z);return 1;}
  load_marbles(z);
  if(!marble_ready||!frog_ready||!skull_ready){message("ZUMA","Original gameplay graphics could not be loaded. See zuma.log.");wait_key();zip_close(z);return 1;}
@@ -848,6 +856,14 @@ int game_main(void){
  render_cache_init();load_special(z);
  settings_load();load_effects(z);
  if(!menu_load(z)){message("ZUMA","Original menu resources unavailable. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
+ /* The recording shows roughly two seconds of the static launch image.
+  * Load the actual resources during this interval, not a fabricated animation. */
+ while(splash_ok&&!quit_asked()&&now_us()-splash_start<2000000u){
+  int k,a,b,c;
+  while(next_event(&k,&a,&b,&c)){}
+  sleep_us(20000);
+ }
+ if(quit_asked()){release_effects();zip_close(z);return 0;}
  Progress progress=progress_load();
  unlock_load(progress.level);
  title_again:;
