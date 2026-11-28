@@ -823,7 +823,6 @@ static void stage_loss_screen(const struct Chain *chains,unsigned level,unsigned
   int frame=(int)(elapsed/40000u);
   if(frame!=last_frame){
    last_frame=frame;
-   uint64_t draw_start=now_us();
    memcpy(fb,bg,sizeof bg);
    for(active_track=0;active_track<tracks;active_track++){
     P end=pos(pn[active_track]-1);
@@ -1504,6 +1503,7 @@ int game_main(void){
      if(victory){if(!quit_asked())victory_screen(score);goto title_again;}
      break;}
    }
+   uint64_t draw_start=now_us();
    memcpy(fb,bg,sizeof bg);
    for(active_track=0;active_track<tracks;active_track++){
     struct Chain *chain=&chains[active_track];
