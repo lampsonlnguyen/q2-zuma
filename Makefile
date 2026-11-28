@@ -19,8 +19,10 @@ check:
 	/tmp/q2-zuma-resume-test
 	cc -Wall -Wextra -Werror -ffunction-sections -fdata-sections -pthread -Isrc tests/mixer_test.c -Wl,--gc-sections -o /tmp/q2-zuma-mixer-test
 	/tmp/q2-zuma-mixer-test
-	cc -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections -pthread -Isrc tests/native_ipg_test.c src/zip.c src/ro.c src/gfx.c src/track.c src/chain.c src/scoring.c src/splash.c -Wl,--gc-sections -lm -o /tmp/q2-zuma-native-ipg-test
+	cc -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections -pthread -Isrc tests/native_ipg_test.c src/zip.c src/ro.c src/gfx.c src/track.c src/chain.c src/scoring.c src/splash.c src/reconstruction.c -Wl,--gc-sections -lm -o /tmp/q2-zuma-native-ipg-test
 	/tmp/q2-zuma-native-ipg-test
+	cc -Wall -Wextra -Werror -Isrc tests/reconstruction_test.c src/reconstruction.c -o /tmp/q2-zuma-reconstruction-test
+	/tmp/q2-zuma-reconstruction-test
 IPG ?= Zuma 1.0.ipg
 check-ipg: check
 	python3 tools/audit_ipg.py "$(IPG)"

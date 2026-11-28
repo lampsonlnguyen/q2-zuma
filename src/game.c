@@ -8,6 +8,7 @@
 #include "wheel.h"
 #include "splash.h"
 #include "resume.h"
+#include "reconstruction.h"
 #include <unistd.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -429,6 +430,12 @@ static uint32_t power_art[6][4][17*17], burst_art[13][38*38];
 static int power_ready,burst_ready;
 static uint32_t sparkle_art[6][10*10];
 static int sparkle_ready;
+static uint32_t coin_art[COIN_FRAMES][COIN_SIDE*COIN_SIDE];
+static uint32_t temple_backdrop[RECON_W*RECON_H];
+static uint32_t temple_idol[137*116],temple_left[108*77],temple_right[113*81];
+static uint32_t temple_doors[2][3][33*42];
+static const unsigned door_w[]={27,26,26},door_h[]={29,42,28};
+static int temple_ready;
 static void load_special(Zip *z){
  unsigned n=0,w,h;uint8_t *p=zip_read(z,"zuma_game.ro",&n);Resource bank;
  static const unsigned base[]={100,125,200,150,175,225};
@@ -441,7 +448,18 @@ static void load_special(Zip *z){
  sparkle_ready=p&&ro_get(p,n,"aBST",6,&bank);
  shadow_ready=sparkle_ready&&ro_sprite(bank,486,original_shadow,17*17,&w,&h)&&w==17&&h==17;
  for(unsigned i=0;i<6&&sparkle_ready;i++)sparkle_ready=ro_sprite(bank,466+i,sparkle_art[i],100,&w,&h)&&w==10&&h==10;
- free(p);logf_("Power-up art: %d; burst art: %d; sparkles: %d; shadow: %d",power_ready,burst_ready,sparkle_ready,shadow_ready);
+ temple_ready=p&&ro_get(p,n,"aBST",4,&bank)
+  &&ro_sprite(bank,414,temple_idol,137*116,&w,&h)&&w==137&&h==116
+  &&ro_sprite(bank,415,temple_left,108*77,&w,&h)&&w==108&&h==77
+  &&ro_sprite(bank,416,temple_right,113*81,&w,&h)&&w==113&&h==81;
+ for(unsigned state=0;state<2&&temple_ready;state++){
+  temple_ready=ro_get(p,n,"aBST",state+1,&bank);
+  for(unsigned i=0;i<3&&temple_ready;i++)
+   temple_ready=ro_sprite(bank,369+12*state+i,temple_doors[state][i],33*42,&w,&h)&&w==door_w[i]&&h==door_h[i];
+ }
+ recon_coins(coin_art);
+ if(temple_ready)recon_temple(temple_backdrop);
+ free(p);logf_("Power-up art: %d; burst art: %d; sparkles: %d; shadow: %d; temple pieces: %d",power_ready,burst_ready,sparkle_ready,shadow_ready,temple_ready);
 }
 typedef struct {P p;float age;int sparkle;} Burst;
 static Burst bursts[32];
@@ -702,6 +720,47 @@ static int menu_choose(const unsigned *ids,int n,int title){
  return -1;
 }
 static void wait_key(void);
+/* The missing landscape is a reconstructed background. Original shrine,
+ * foliage and illuminated door art is read from the IPG, not redistributed.
+ * The layout and door mapping are inferred from the supplied iPod footage. */
+static void temple_draw(unsigned temple,int lit){
+ memset(fb,0,VIEW_W*VIEW_H*sizeof *fb);
+ original_blit(temple_backdrop,320,240,0,0);
+ original_blit(temple_left,108,77,0,143);
+ original_blit(temple_right,113,81,207,139);
+ original_blit(temple_idol,137,116,91,100);
+ static const int door_x[]={107,147,187},door_y[]={148,137,148};
+ unsigned selected=(temple-1)%3;
+ for(unsigned i=0;i<3;i++){
+  unsigned state=lit&&i==selected?1u:0u;
+  original_blit(temple_doors[state][i],(int)door_w[i],(int)door_h[i],door_x[i],door_y[i]);
+ }
+ int x=original_x(4),y=original_y(218),w=original_x(316)-x,h=original_y(238)-y;
+ rect(x,y,w,h,0x242b2c,256);rect_frame(x,y,w,h,0xc58f68,256);
+ char label[32];snprintf(label,sizeof label,"TEMPLE %u",temple);
+ ui_label(label,187,original_y(224),1,0xffdc78);
+ ui_label("PRESS CENTRE TO ENTER",187,original_y(6),1,0xffdc78);
+}
+/* Returns zero on Back or quit; the caller has already checkpointed the stage. */
+static int temple_intro(unsigned temple){
+ if(!temple_ready)return 1;
+ uint64_t start=now_us();
+ int previous=-1;
+ while(!quit_asked()){
+  music_poll();
+  int lit=(now_us()-start)%800000u<500000u;
+  if(lit!=previous){temple_draw(temple,lit);present(fb);previous=lit;}
+  int k,d,b,c;
+  while(next_event(&k,&d,&b,&c)){
+   if(k=='k'&&d&&b==K_RETURN)return 0;
+   if((k=='k'&&d&&b==K_CENTRE)||(k=='t'&&d=='d'&&b>=ORIGINAL_X&&b<ORIGINAL_X+ORIGINAL_W&&c>=ORIGINAL_Y&&c<ORIGINAL_Y+ORIGINAL_H)){
+    effect(BUTTON);temple_draw(temple,1);present(fb);return 1;
+   }
+  }
+  sleep_us(20000);
+ }
+ return 0;
+}
 static void stage_intro(unsigned level,unsigned score,unsigned lives,unsigned goal){
  uint64_t start=now_us();
  /* The original temple landscape has not been recovered. Present the actual
@@ -1044,7 +1103,7 @@ int game_main(void){
  progress=progress_load();
  int mode=title_screen(z,&progress);
  if(!mode){release_effects();zip_close(z);return 0;}
- unsigned score=progress.score;
+ unsigned score=progress.score,shown_temple=0;
  for(int level=(int)progress.level;(unsigned)level<LEVEL_COUNT&&!quit_asked();level++){
   unsigned start_score=score;
   int retry=0,finished=0,exit_save=0;
@@ -1053,7 +1112,7 @@ int game_main(void){
   if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
   logf_("Stage load: %u us",(unsigned)(now_us()-load_start));
   /* Long original m2 track is the provisional gameplay default. */
-  music_start(1);ambience_start();effect(SFX_LAND);
+  music_start(1);
   stage_colors=stages[level].colors;
   struct Chain chains[2]={0};
   int initial=(int)stages[level].initial;
@@ -1083,7 +1142,13 @@ int game_main(void){
     memcpy(chains,saved.chains,sizeof chains);resumed=1;logf_("Resumed saved stage %u",stages[level].id);
    }else resume_clear();
   }
+  unsigned temple=stages[level].id/10;
+  if(mode==1&&!resumed&&temple!=shown_temple&&!quit_asked()){
+   if(!temple_intro(temple)){music_stop();goto title_again;}
+  }
+  shown_temple=temple;
   if(!resumed&&!quit_asked())stage_intro((unsigned)level,score,progress.lives,goal);
+  if(!quit_asked()){ambience_start();if(!resumed)effect(SFX_LAND);}
   uint64_t last=now_us();
   unsigned frames=0,late_frames=0,max_frame=0;
   uint64_t stats_start=last;
@@ -1136,7 +1201,7 @@ int game_main(void){
 
     }
     jewel_wait-=dt;if(jewel_life>0){jewel_life-=dt;if(jewel_life<=0){spawn_sparkle(jewel);effect(SFX_VANISH);}}
-    if(jewel_wait<=0){jewel_wait=18;if(!zuma&&sparkle_ready&&bonus_site_count&&zuma_coin_points(stages[level].id/10)){random_color();jewel=bonus_sites[seed%bonus_site_count];jewel_life=6;effect(SFX_JEWEL);}}
+    if(jewel_wait<=0){jewel_wait=18;if(!zuma&&bonus_site_count&&zuma_coin_points(stages[level].id/10)){random_color();jewel=bonus_sites[seed%bonus_site_count];jewel_life=6;effect(SFX_JEWEL);}}
     
     int lost=0,done=1,hit_track=-1,hit_index=-1;
     float hit_time=2,gap_time=2;
@@ -1370,10 +1435,12 @@ int game_main(void){
    if(accuracy>0){
     for(int d=30;d<150;d+=12){int x=fx+(int)(fcos(angle)*d),y=fy+(int)(fsin(angle)*d);disc(x,y,1,0xffffff,200);}
    }
-   if(jewel_life>0&&sparkle_ready){
-    /* Original gold sparkle frames; temporary marker until the coin image is identified. */
-    unsigned frame=(unsigned)((6-jewel_life)*12)%6;
-    hud_blit(sparkle_art[frame],10,10,(int)jewel.x-8,(int)jewel.y-8,16,16,16);
+   if(jewel_life>0){
+    unsigned frame=(unsigned)((6-jewel_life)*12)%COIN_FRAMES;
+    int x=(int)jewel.x,y=(int)jewel.y;
+    marble_shadow(x,y);
+    rgba_blit(coin_art[frame],COIN_SIDE,COIN_SIDE,x-COIN_SIDE/2,y-COIN_SIDE/2);
+    if(sparkle_ready){unsigned spark=(unsigned)((6-jewel_life)*12)%6;rgba_blit(sparkle_art[spark],10,10,x-10,y-10);}
    }
    draw_bursts();score_draw();
    if(shot)marble((int)projectile.x,(int)projectile.y,sc);

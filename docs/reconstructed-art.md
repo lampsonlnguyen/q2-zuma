@@ -1,0 +1,9 @@
+# Reconstructed temple and collectible artwork
+
+The supplied original iPod video, frame at about 6.25 seconds, shows a blue waterfall and pool framed by jungle vegetation, stepped masonry banks and a foreground shrine with a lit entrance. The French text instructs the player to select to enter the temple. The English manual screenshot shows a small golden medallion with an embossed face. These observations inform the new artwork.
+
+Verified original resources in zuma_game.ro: aBST 4 IDs 414 (137x116 shrine), 415 (108x77 foliage), 416 (113x81 foliage), and aBST 1/2 IDs 369–371 / 381–383 (matching normal/illuminated door pieces; dimensions 27x29, 26x42, 26x28). All are loaded from the user's IPG at runtime. The blue waterfall landscape and spinning gold coin are **reconstructions**, generated in C from deterministic pixel geometry and color gradients, not original recovered assets or distributed screenshots. The placement, active door sequence, coin shape and animation timing are inferred.
+
+The temple screen appears when entering a new temple or an adventure from the title (not on an in-stage resume); Centre/touch enters, Back returns to the title without discarding the stage checkpoint. Gameplay remains paused until entry. Original gold sparkle and shadow effects are retained. The coin is now visible independently of optional sparkle resources. The landscape is generated once (300 KiB static buffer) and the 8 coin frames use 12.5 KiB; there are no per-frame allocations or external files. Approved title and splash rendering are unchanged.
+
+Tests check deterministic opaque landscape output, varied colors, transparent coin borders, narrow/wide frames, and original temple sprite decoding in the opt-in native archive probe. Hardware visuals, exact temple names/scene composition and original coin timing are not yet verified.

@@ -38,7 +38,7 @@ int main(int argc,char **argv){
  assert(load_catalog(z)&&LEVEL_COUNT==76);
  load_marbles(z);assert(marble_ready&&frog_ready&&skull_ready&&skull_ring_ready);
  assert(load_hud(z)&&menu_load(z));
- load_special(z);assert(power_ready&&burst_ready&&shadow_ready&&sparkle_ready);
+ load_special(z);assert(power_ready&&burst_ready&&shadow_ready&&sparkle_ready&&temple_ready);
  render_cache_init();
  unsigned size=0;uint8_t *splash=zip_read(z,"Zuma.raw.lcd5",&size);
  assert(splash_draw(splash,size,fb,VIEW_W,VIEW_H));
