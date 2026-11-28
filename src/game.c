@@ -3,6 +3,7 @@
 #include "ro.h"
 #include "chain.h"
 #include "track.h"
+#include "scoring.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -146,7 +147,7 @@ static const LevelDef maps[]={
  {"zuma_levels_1a.ro",3,3520,3571},
  {"zuma_levels_final.ro",1,3521,3572}
 };
-typedef struct {unsigned id,map,colors,initial,speed;} Stage;
+typedef struct {unsigned id,map,colors,initial,speed,goal;} Stage;
 static Stage stages[80];
 static unsigned level_count;
 #define LEVEL_COUNT level_count
@@ -156,9 +157,9 @@ static int load_catalog(Zip *z){
  if(ok){
   for(unsigned off=34;off+34<=config.size&&level_count<80;off+=34){
    const uint8_t *q=config.data+off;
-   unsigned id=le16(q),map=le16(q+2),initial=le16(q+4),speed=le16(q+8),colors=le16(q+12);
-   if(!id||map>=sizeof maps/sizeof maps[0]||colors<4||colors>6||initial<1||initial>30||speed<1||speed>100){ok=0;break;}
-   stages[level_count++]=(Stage){id,map,colors,initial,speed};
+   unsigned id=le16(q),map=le16(q+2),initial=le16(q+4),speed=le16(q+8),colors=le16(q+12),goal=le16(q+6);
+   if(!id||map>=sizeof maps/sizeof maps[0]||colors<4||colors>6||initial<1||initial>30||speed<1||speed>100||goal<100||goal>10000){ok=0;break;}
+   stages[level_count++]=(Stage){id,map,colors,initial,speed,goal};
   }
  }
  free(p);logf_("Adventure catalog: %u stages",level_count);
@@ -432,7 +433,7 @@ static void score_draw(void){for(int i=0;i<12;i++)if(pops[i].age>0){
  ScorePop *p=&pops[i];
  number_alpha(p->points,clampi((int)p->p.x-12,8,315),clampi((int)(p->p.y-12-24*p->age),44,294),(int)(256*(1-p->age)));
 }}
-static void hud(unsigned score,unsigned level,unsigned lives,int remaining,int total){
+static void hud(unsigned score,unsigned level,unsigned lives,unsigned earned,unsigned goal){
  if(!hud_ready)return;
  /* Compose original assets within the Q2's rounded-corner safe area. */
  hud_blit(frame_art,320,25,52,12,271,25,271);
@@ -442,7 +443,7 @@ static void hud(unsigned score,unsigned level,unsigned lives,int remaining,int t
  if(lives==1)hud_blit(last_life_art,50,11,245,18,50,11,50);
  else for(unsigned i=0;i<lives&&i<3;i++)hud_blit(life_art,15,13,258+(int)i*15,18,13,11,13);
  hud_blit(meter_empty,50,13,125,34,125,7,125);
- hud_blit(meter_art,50,13,125,34,125,7,125*(total-clampi(remaining,0,total))/total);
+ hud_blit(meter_art,50,13,125,34,125,7,zuma_meter_width(earned,goal,125));
 }
 /* Original menu button art: bank 2 contains separate labels and stone plates. */
 typedef struct {uint32_t plate[120*46],label[120*46];unsigned h;} MenuArt;
@@ -650,11 +651,14 @@ int game_main(void){
   if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
   music_start((unsigned)level);ambience_start();effect(SFX_LAND);
   stage_colors=stages[level].colors;
-  struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count,remaining;float head,dist[MAX_BALL],offset[MAX_BALL];unsigned spawned,combo;float insert_delay;int pending_gap;} chains[2]={0};
+  struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count;float head,dist[MAX_BALL],offset[MAX_BALL];unsigned spawned,combo;float insert_delay;int pending_gap;} chains[2]={0};
   int initial=(int)stages[level].initial;
-  int budget=40+(int)level/2;
+  /* aSET field 3 is a candidate score goal, not yet verified on an iPod. */
+  unsigned goal=stages[level].goal;
+  int zuma=0;
+  logf_("Stage %u: provisional Zuma score goal %u",stages[level].id,goal);
   for(int t=0;t<tracks;t++){
-   chains[t].count=initial;chains[t].remaining=budget;chains[t].head=initial*20;
+   chains[t].count=initial;chains[t].head=initial*20;
    for(int i=0;i<initial;i++){unsigned color=random_color();if(i>=2&&color==chains[t].balls[i-1]&&color==chains[t].balls[i-2])color=(color+1)%stage_colors;chains[t].balls[i]=(unsigned char)color;chains[t].dist[i]=chains[t].head-i*20;}
   }
   float slow=0,reverse=0,accuracy=0;
@@ -704,9 +708,9 @@ int game_main(void){
     for(active_track=0;active_track<tracks;active_track++){
     struct Chain *chain=&chains[active_track];
     unsigned char *balls=chain->balls,*power=chain->power;
-    int count=chain->count,remaining=chain->remaining;
+    int count=chain->count;
     float head=chain->head;
-    if(!count&&!remaining)continue;
+    if(!count&&zuma)continue;
     float speed=20+stages[level].speed;
     float movement=dt*(reverse>0?-32:slow>0?10:speed);
     float *dist=chain->dist;
@@ -716,14 +720,14 @@ int game_main(void){
      * Nonmatching gaps close through forward travel of the rear segment. */
     chain_close_gaps(dist,balls,count,dt);
     if(count)head=dist[0];
-    if(remaining&&count<MAX_BALL&&(!count||dist[count-1]>=20)){
+    if(!zuma&&count<MAX_BALL&&(!count||dist[count-1]>=20)){
      dist[count]=count?dist[count-1]-20:20;chain->offset[count]=0;
      unsigned color=random_color();if(count>=2&&color==balls[count-1]&&color==balls[count-2])color=(color+1)%stage_colors;
      balls[count]=(unsigned char)color;
      power[count]=(unsigned char)(power_ready&&++chain->spawned%9==0?1+(seed%4):0);
-     count++;remaining--;head=dist[0];
+     count++;head=dist[0];
     }
-    chain->count=count;chain->remaining=remaining;chain->head=head;
+    chain->count=count;chain->head=head;
     if(count&&head>=pn[active_track]){lost=1;break;}
     if(shot){
      float vx=projectile.x-previous.x,vy=projectile.y-previous.y;
@@ -741,7 +745,7 @@ int game_main(void){
     struct Chain *chain=&chains[active_track];
     unsigned char *balls=chain->balls,*power=chain->power;
     float *dist=chain->dist;
-    int count=chain->count,remaining=chain->remaining;
+    int count=chain->count;
     int lo=0,hi=-1;
     unsigned combo=chain->combo?chain->combo:1;
     if(shot&&active_track==hit_track&&count<MAX_BALL){
@@ -761,7 +765,7 @@ int game_main(void){
      balls[i]=(unsigned char)sc;power[i]=NORMAL;dist[i]=at;chain->offset[i]=0;count++;effect(CLICK);
      chain->insert_delay=0.12f;chain->pending_gap=gap_shot;
      for(int j=i-1;j>=0;j--)if(dist[j]<dist[j+1]+20){float old=dist[j];dist[j]=dist[j+1]+20;chain->offset[j]+=old-dist[j];}
-     lo=i;hi=i;combo=1;
+     lo=i;hi=i;combo=1;chain->combo=1;
      while(lo&&balls[lo-1]==sc&&dist[lo-1]-dist[lo]<=21)lo--;
      while(hi+1<count&&balls[hi+1]==sc&&dist[hi]-dist[hi+1]<=21)hi++;
     }
@@ -791,8 +795,8 @@ int game_main(void){
        }
        int n=hi-lo+1;
        if(combo>1)effect(SFX_CHAIN);
-       unsigned points=(unsigned)n*10*combo++;
-       if(chain->pending_gap){points+=50;effect(SFX_GAP);chain->pending_gap=0;}
+       unsigned points=zuma_match_points((unsigned)n,combo++,chain->pending_gap);
+       if(chain->pending_gap){effect(SFX_GAP);chain->pending_gap=0;}
        score_pop(pos(dist[(lo+hi)/2]),points);score+=points;
        memmove(balls+lo,balls+hi+1,(unsigned)(count-hi-1));
        memmove(power+lo,power+hi+1,(unsigned)(count-hi-1));
@@ -804,17 +808,17 @@ int game_main(void){
      int gaps=0;for(int i=1;i<count;i++)if(dist[i-1]-dist[i]>21)gaps=1;
      if(!gaps){chain->combo=1;if(chain->insert_delay<=0)chain->pending_gap=0;}
     }
-    chain->count=count;chain->remaining=remaining;chain->head=count?dist[0]:0;
-    if(count||remaining)done=0;
+    chain->count=count;chain->head=count?dist[0]:0;
+    if(count)done=0;
     }
     if(shot&&(hit_track>=0||projectile.x<4||projectile.x>=371||projectile.y<43||projectile.y>=308))shot=0;
+    if(!zuma&&zuma_goal_met(score-start_score,goal)){zuma=1;effect(CLEAR);logf_("Zuma goal reached: %u/%u",score-start_score,goal);}
     if(lost){music_stop();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);summary_screen(gameover_art,20,score);release_effects();zip_close(z);return 0;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);summary_screen(gameover_art,20,score);release_effects();zip_close(z);return 0;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
-    if(done){music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);summary_screen(complete_art,40,score);release_effects();zip_close(z);return 0;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
+    if(zuma&&done){music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);summary_screen(complete_art,40,score);release_effects();zip_close(z);return 0;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
    }
    memcpy(fb,bg,sizeof bg);
-   int remaining_total=0;
    for(active_track=0;active_track<tracks;active_track++){
-    struct Chain *chain=&chains[active_track];remaining_total+=chain->remaining;
+    struct Chain *chain=&chains[active_track];
     roll_frame=0;
     P end=pos(pn[active_track]-1);
     float danger=chain->count?clampf(1-(pn[active_track]-chain->head)/180.0f,0,1):0;
@@ -835,7 +839,7 @@ int game_main(void){
    if(jewel_life>0)hud_blit(life_art,15,13,(int)jewel.x-8,(int)jewel.y-7,16,14,16);
    draw_bursts();score_draw();
    if(shot)marble((int)projectile.x,(int)projectile.y,sc);
-   hud(score,(unsigned)level,progress.lives,remaining_total,budget*tracks);
+   hud(score,(unsigned)level,progress.lives,score-start_score,goal);
    if(stage_age<0.45f)darken((int)(220*(1-stage_age/0.45f)));
    if(paused)darken(120);
    present(fb);
