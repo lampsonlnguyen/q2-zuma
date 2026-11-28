@@ -2,6 +2,7 @@
 #include "ps.h"
 #include "ro.h"
 #include "chain.h"
+#include "track.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -11,6 +12,7 @@ typedef struct {float x,y;} P;
 static P path[2][MAX_PATH],frog,bonus_sites[4];
 static unsigned bonus_site_count;
 static int pn[2],tracks,active_track;
+static unsigned char hidden[2][MAX_PATH];
 static uint32_t bg[VIEW_W*VIEW_H];
 static unsigned seed=1234567;
 static unsigned stage_colors=5;
@@ -165,7 +167,8 @@ static int load_catalog(Zip *z){
 static int load(Zip *z,int level){
  if(level<0||(unsigned)level>=LEVEL_COUNT)return 0;
  const LevelDef *def=&maps[stages[level].map];
- unsigned n,m,w,h;uint32_t pal[256];const uint8_t *pix;Resource art,track,center;
+ unsigned n,m,w,h;uint32_t pal[256];const uint8_t *pix;Resource art,track,center,layout;
+ TrackLayout tl;
  uint8_t *a=zip_read(z,def->archive,&n),*g=zip_read(z,"zuma_game.ro",&m);
  int ok=0;
  if(!a||!g)logf_("Level %d: missing archive member",level+1);
@@ -174,6 +177,7 @@ static int load(Zip *z,int level){
  else if(!((w==306&&h==221)||(w==320&&h==240)))logf_("Level %d: unexpected dimensions %u x %u",level+1,w,h);
  else if(!ro_get(g,m,"aLLL",def->track,&track))logf_("Level %d: path %u missing",level+1,def->track);
  else if(!ro_get(g,m,"aLLL",def->metadata,&center))logf_("Level %d: metadata %u missing",level+1,def->metadata);
+ else if(!ro_get(g,m,"aLLL",def->track+22,&layout)||!track_layout(layout.data,layout.size,track.size/4,&tl))logf_("Level %d: invalid track layout",level+1);
  else if(center.size<4||track.size<8||track.size%4)logf_("Level %d: invalid metadata/path sizes %u/%u",level+1,center.size,track.size);
  else {ok=1;logf_("Level %d: background %u x %u, path %u bytes, metadata %u bytes",level+1,w,h,track.size,center.size);}
  if(ok){
@@ -189,8 +193,11 @@ static int load(Zip *z,int level){
     bonus_sites[bonus_site_count++]=(P){x*367.0f/w+4,y*265.0f/h+43};
   }
   logf_("Map candidate bonus sites: %u",bonus_site_count);
-  tracks=1;active_track=0;pn[0]=pn[1]=0;
+  tracks=tl.split<track.size/4?2:1;active_track=0;pn[0]=pn[1]=0;
+  memset(hidden,0,sizeof hidden);
   for(unsigned i=0;i+7<track.size;i+=4){
+   unsigned raw=i/4;
+   if(raw+1==tl.split)continue;
    int ax=le16s(track.data+i),ay=le16s(track.data+i+2);
    int bx=le16s(track.data+i+4),by=le16s(track.data+i+6);
    /* Map 6 wraps the signed X coordinate outside the display. */
@@ -199,19 +206,20 @@ static int load(Zip *z,int level){
    P q={bx*3.0f/256*367/w+4,by*3.0f/256*265/h+43};
    float dx=q.x-p.x,dy=q.y-p.y;
    int steps=(int)(fsqrt(dx*dx+dy*dy)+0.5f);
-   if(steps>12){
-    if(tracks==2||pn[0]<300){ok=0;break;}
-    tracks=2;continue;
-   }
-   int t=tracks-1;
+   if(steps>12){ok=0;break;}
+   int t=raw>=tl.split?1:0;
    if(steps>MAX_PATH-pn[t]){ok=0;break;}
-   for(int j=0;j<steps;j++)path[t][pn[t]++]=(P){p.x+dx*j/steps,p.y+dy*j/steps};
+   for(int j=0;j<steps;j++){
+    hidden[t][pn[t]]=(unsigned char)track_hidden(&tl,raw);
+    path[t][pn[t]++]=(P){p.x+dx*j/steps,p.y+dy*j/steps};
+   }
   }
   for(int t=0;t<tracks;t++)if(pn[t]<300)ok=0;
   logf_("Stage %u map %u: %d tracks, %d/%d samples, valid %d",stages[level].id,stages[level].map,tracks,pn[0],pn[1],ok);
  }
  free(a);free(g);return ok;
 }
+static int covered(float d){return d>=0&&hidden[active_track][clampi((int)d,0,pn[active_track]-1)];}
 static P pos(float d){return path[active_track][clampi((int)d,0,pn[active_track]-1)];}
 static uint32_t marble_frames[6][10][17*17];
 static int marble_ready;
@@ -722,7 +730,7 @@ int game_main(void){
      float length=vx*vx+vy*vy;
      for(int i=1;i<count;i++)if(dist[i-1]-dist[i]>45){P mid=pos((dist[i-1]+dist[i])*0.5f);float dx=mid.x-previous.x,dy=mid.y-previous.y;float u=length>0?clampf((dx*vx+dy*vy)/length,0,1):0;dx-=u*vx;dy-=u*vy;if(dx*dx+dy*dy<64)gap_shot=1;}
      for(int i=0;i<count;i++){
-      if(dist[i]<0)continue;
+      if(dist[i]<0||covered(dist[i]+chain->offset[i]))continue;
       P p=pos(dist[i]);float dx=previous.x-p.x,dy=previous.y-p.y;
       float along=chain_hit_time(dx,dy,vx,vy,20);
       if(along>=0&&along<hit_time){hit_time=along;hit_track=active_track;hit_index=i;}
@@ -812,7 +820,7 @@ int game_main(void){
     float danger=chain->count?clampf(1-(pn[active_track]-chain->head)/180.0f,0,1):0;
     unsigned sf=(unsigned)(danger*(skull_frames-1)+0.5f);
     rotated_art(skull_art[sf],44,(int)end.x,(int)end.y,0);
-    for(int i=chain->count-1;i>=0;i--){float distance=chain->dist[i]+chain->offset[i];if(distance<0)continue;P p=pos(distance);roll_frame=(unsigned)(distance/2);marble_shadow((int)p.x,(int)p.y);marble((int)p.x,(int)p.y,chain->balls[i]);if(power_ready&&chain->power[i])draw_special(power_art[chain->power[i]-1],17,(int)p.x,(int)p.y);}
+    for(int i=chain->count-1;i>=0;i--){float distance=chain->dist[i]+chain->offset[i];if(distance<0||covered(distance))continue;P p=pos(distance);roll_frame=(unsigned)(distance/2);marble_shadow((int)p.x,(int)p.y);marble((int)p.x,(int)p.y,chain->balls[i]);if(power_ready&&chain->power[i])draw_special(power_art[chain->power[i]-1],17,(int)p.x,(int)p.y);}
    }
    int fx=(int)frog.x,fy=(int)frog.y;
    unsigned ff=fire_age<0.24f?(unsigned)(fire_age/0.24f*frog_frames):0;
