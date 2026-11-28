@@ -529,6 +529,9 @@ static void hud(unsigned score,unsigned level,unsigned lives,unsigned earned,uns
 /* Original menu button art: bank 2 contains separate labels and stone plates. */
 typedef struct {uint32_t plate[120*46],label[120*46];unsigned h;} MenuArt;
 static MenuArt menu_art[6];
+static uint32_t title_eye[3][52*27],stage_letters[5][19*40];
+static const int stage_letter_width[]={18,13,19,18,15};
+static int title_eye_ready,stage_letters_ready;
 static uint32_t title_bg[VIEW_W*VIEW_H],dialog_bg[VIEW_W*VIEW_H],original_buttons[3][83*24],instructions_art[240*21],gameover_art[240*20],scores_art[240*21],complete_art[240*40];
 enum {TITLE_X=ORIGINAL_X,TITLE_Y=ORIGINAL_Y,TITLE_W=ORIGINAL_W,TITLE_H=ORIGINAL_H};
 static const int menu_rows[]={23,58,87,114,143,176};
@@ -546,7 +549,13 @@ static int menu_load(Zip *z){
   ok=menu_exact(bank,437+2*i,menu_art[i].plate,120,heights[i])&&menu_exact(bank,436+2*i,menu_art[i].label,120,heights[i]);
  }
  ok=ok&&ro_get(p,n,"aBST",1,&bank)&&menu_exact(bank,453,original_buttons[0],83,24)&&menu_exact(bank,451,original_buttons[1],83,24)&&menu_exact(bank,465,original_buttons[2],83,24)&&menu_exact(bank,456,instructions_art,240,21)&&menu_exact(bank,457,gameover_art,240,20)&&menu_exact(bank,454,scores_art,240,21)&&menu_exact(bank,505,complete_art,240,40);
+ stage_letters_ready=ok;
+ for(unsigned i=0;i<5&&stage_letters_ready;i++)
+  stage_letters_ready=menu_exact(bank,500+i,stage_letters[i],(unsigned)stage_letter_width[i],40);
  free(p);p=zip_read(z,"zuma_title.ro",&n);
+ title_eye_ready=p&&ro_get(p,n,"aBST",3,&bank);
+ for(unsigned i=0;i<3&&title_eye_ready;i++)
+  title_eye_ready=menu_exact(bank,507+i,title_eye[i],52,27);
  ok=ok&&p&&ro_get(p,n,"aPLN",1,&r)&&r.size==532+320*240*2;
  if(ok)for(int y=0;y<TITLE_H;y++)for(int x=0;x<TITLE_W;x++){
   const uint8_t *s=r.data+532+2*((y*240/TITLE_H)*320+x*320/TITLE_W);unsigned v=((unsigned)s[0]<<8)|s[1];
@@ -576,9 +585,19 @@ static void menu_button(unsigned id,int row,int selected,int title){
 /* Returns an action index, or -1 on Back/termination. */
 static int menu_choose(const unsigned *ids,int n,int title){
  int selected=0,wheel=0,dirty=1;
+ uint64_t animation_start=now_us();
+ int last_eye=-1;
  while(!quit_asked()){
+  /* Original eye frames 507-509 align at (89,172) in the title plane.
+   * Frame position matched to the archive image; blink cadence is inferred. */
+  unsigned phase=(unsigned)((now_us()-animation_start)%4000000u);
+  int eye=phase<3600000u?0:phase<3700000u?1:phase<3850000u?2:1;
+  if(title&&title_eye_ready&&eye!=last_eye){last_eye=eye;dirty=1;}
   if(dirty){
-   if(title)memcpy(fb,title_bg,sizeof title_bg);else {memcpy(fb,bg,sizeof bg);darken(170);}
+   if(title){
+    memcpy(fb,title_bg,sizeof title_bg);
+    if(title_eye_ready)original_blit(title_eye[eye],52,27,89,172);
+   }else {memcpy(fb,bg,sizeof bg);darken(170);}
    for(int i=0;i<n;i++)menu_button(ids[i],i,i==selected,title);
    present(fb);dirty=0;
   }
@@ -601,6 +620,40 @@ static int menu_choose(const unsigned *ids,int n,int title){
  return -1;
 }
 static void wait_key(void);
+static void stage_complete_screen(unsigned score){
+ /* Keep the completed original map visible and use the actual localized
+  * S T A G E and COMPLETE sprites. Sequence timing/layout is reconstructed. */
+ unsigned age=0;
+ uint64_t start=now_us();
+ for(;;){
+  if(quit_asked())return;
+  unsigned next_age=(unsigned)((now_us()-start)/90000u);
+  if(next_age>6)next_age=6;
+  if(!age||next_age+1!=age){
+   age=next_age+1;
+   memcpy(fb,bg,sizeof bg);original_frame();darken(90);
+   if(stage_letters_ready){
+    int x=118;
+    for(unsigned i=0;i<5;i++){
+     if(i<next_age)original_blit(stage_letters[i],stage_letter_width[i],40,x,65);
+     x+=stage_letter_width[i]+2;
+    }
+   }
+   if(next_age>=5||!stage_letters_ready)original_blit(complete_art,240,40,40,110);
+   if(next_age>=6){
+    number(score,187-number_width(score)/2,202);
+    original_blit(original_buttons[0],83,24,119,179);
+   }
+   present(fb);
+  }
+  int k,a,b,c;
+  while(next_event(&k,&a,&b,&c)){
+   if(k=='k'&&a&&b==K_RETURN)return;
+   if(next_age>=6&&((k=='k'&&a&&b==K_CENTRE)||(k=='t'&&a=='d'&&b>=original_x(119)&&b<original_x(202)&&c>=original_y(179)&&c<original_y(203))))return;
+  }
+  sleep_us(20000);
+ }
+}
 static void summary_screen(const uint32_t *art,int h,unsigned score){
  memcpy(fb,dialog_bg,sizeof dialog_bg);darken(120);
  hud_blit(art,240,h,67,100,240,h,240);
@@ -1011,7 +1064,7 @@ int game_main(void){
     if(shot&&(hit_track>=0||projectile.x<ORIGINAL_X||projectile.x>=ORIGINAL_X+ORIGINAL_W||projectile.y<ORIGINAL_Y||projectile.y>=ORIGINAL_Y+ORIGINAL_H)){shot=0;streak=0;}
     if(!zuma&&zuma_goal_met(score-start_score,goal)){zuma=1;effect(CLEAR);logf_("Zuma goal reached: %u/%u",score-start_score,goal);}
     if(lost){music_stop();music_join();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);gameover_screen(score,challenge_best[level]);goto title_again;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);gameover_screen(score,progress.best);goto title_again;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
-    if(zuma&&done){unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;logf_("Provisional clear bonus: %u",bonus);music_stop();music_join();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);summary_screen(complete_art,40,score);goto title_again;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
+    if(zuma&&done){unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;logf_("Provisional clear bonus: %u",bonus);music_stop();music_join();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);stage_complete_screen(score);goto title_again;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);stage_complete_screen(score);break;}
    }
    memcpy(fb,bg,sizeof bg);
    for(active_track=0;active_track<tracks;active_track++){
