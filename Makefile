@@ -17,6 +17,8 @@ check:
 	/tmp/q2-zuma-splash-test
 	cc -Wall -Wextra -Werror -Isrc tests/resume_test.c src/resume.c -o /tmp/q2-zuma-resume-test
 	/tmp/q2-zuma-resume-test
+	cc -Wall -Wextra -Werror -ffunction-sections -fdata-sections -pthread -Isrc tests/mixer_test.c -Wl,--gc-sections -o /tmp/q2-zuma-mixer-test
+	/tmp/q2-zuma-mixer-test
 IPG ?= Zuma 1.0.ipg
 check-ipg:
 	python3 tools/audit_ipg.py "$(IPG)"
