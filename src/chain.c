@@ -48,3 +48,23 @@ int chain_first_match(const float *d,const unsigned char *b,int n,int *lo,int *h
  }
  *lo=0;*hi=-1;return 0;
 }
+
+unsigned chain_color_mask(const unsigned char *balls,int count,unsigned colors){
+ unsigned mask=0;
+ if(colors>6)colors=6;
+ for(int i=0;i<count;i++)if(balls[i]<colors)mask|=1u<<balls[i];
+ return mask;
+}
+unsigned chain_choose_color(unsigned mask,unsigned colors,unsigned draw){
+ if(!colors||colors>6)return 0;
+ mask&=(1u<<colors)-1;
+ if(!mask)return draw%colors;
+ unsigned count=0;
+ for(unsigned i=0;i<colors;i++)if(mask&(1u<<i))count++;
+ draw%=count;
+ for(unsigned i=0;i<colors;i++)if(mask&(1u<<i)){
+  if(!draw)return i;
+  draw--;
+ }
+ return 0;
+}

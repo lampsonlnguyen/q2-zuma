@@ -23,5 +23,15 @@ int main(void){
  assert(chain_first_match(distances,colors,7,&lo,&hi)==3&&lo==0&&hi==2);
  assert(!chain_run(distances,colors,7,7,&lo,&hi));
  assert(!chain_first_match(distances,colors,2,&lo,&hi));
+ unsigned char remaining[]={1,4,4,6,255};
+ assert(chain_color_mask(remaining,5,6)==((1u<<1)|(1u<<4)));
+ assert(chain_color_mask(remaining,0,6)==0);
+ assert(chain_choose_color(18,6,0)==1);
+ assert(chain_choose_color(18,6,1)==4);
+ assert(chain_choose_color(18,6,2)==1);
+ assert(chain_choose_color(16,6,99)==4);
+ assert(chain_choose_color(0,6,7)==1);
+ assert(chain_choose_color(64,6,7)==1);
+ assert(chain_choose_color(0,0,7)==0);
  return 0;
 }

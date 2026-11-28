@@ -1,0 +1,81 @@
+/* Native integration probe, compiled by regular CI and run with the user's
+ * own IPG via make check-ipg. No original resources are stored in the repo. */
+#include "../src/game.c"
+#include <assert.h>
+#include <stdarg.h>
+
+void logf_(const char *fmt,...){
+ va_list args;
+ va_start(args,fmt);
+ vfprintf(stdout,fmt,args);
+ va_end(args);
+ putchar('\n');
+}
+static unsigned frame_hash(void){
+ unsigned h=2166136261u;
+ for(unsigned i=0;i<VIEW_W*VIEW_H;i++){h^=fb[i]&0xffffffu;h*=16777619u;}
+ return h;
+}
+int main(int argc,char **argv){
+ if(argc==1){
+  struct Chain probe[2]={{0}};
+  stage_colors=6;
+  probe[0].count=2;probe[0].balls[0]=1;probe[0].balls[1]=2;
+  probe[1].count=1;probe[1].balls[0]=4;
+  unsigned mask=remaining_colors(probe,2);
+  assert(mask==22);
+  int loaded=5,next=0;
+  refresh_ammo(mask,&loaded,&next);
+  assert(mask&(1u<<loaded));assert(mask&(1u<<next));
+  int old=loaded;
+  refresh_ammo(mask,&loaded,&next);assert(loaded==old);
+  puts("Native ammo integration passed");
+  return 0;
+ }
+ assert(argc==2);
+ Zip *z=zip_open(argv[1]);assert(z);
+ clip_reset();
+ assert(load_catalog(z)&&LEVEL_COUNT==76);
+ load_marbles(z);assert(marble_ready&&frog_ready&&skull_ready&&skull_ring_ready);
+ assert(load_hud(z)&&menu_load(z));
+ load_special(z);assert(power_ready&&burst_ready&&shadow_ready&&sparkle_ready);
+ render_cache_init();
+ unsigned size=0;uint8_t *splash=zip_read(z,"Zuma.raw.lcd5",&size);
+ assert(splash_draw(splash,size,fb,VIEW_W,VIEW_H));
+ free(splash);
+ unsigned splash_hash=frame_hash();
+ memcpy(fb,title_bg,sizeof title_bg);
+ for(int i=0;i<6;i++)menu_button((unsigned)i,i,i==0,1);
+ unsigned title_hash=frame_hash();assert(title_hash!=splash_hash);
+ unsigned dual=0;
+ for(unsigned i=0;i<LEVEL_COUNT;i++){
+  assert(load(z,(int)i));
+  assert(tracks==1||tracks==2);
+  dual+=(tracks==2);
+  for(int t=0;t<tracks;t++){
+   assert(pn[t]>=300&&pn[t]<=MAX_PATH);
+   for(int j=1;j<pn[t];j++){
+    float dx=path[t][j].x-path[t][j-1].x,dy=path[t][j].y-path[t][j-1].y;
+    assert(dx*dx+dy*dy<16);
+   }
+  }
+  memcpy(fb,bg,sizeof bg);
+  unsigned bare=frame_hash();
+  stage_colors=stages[i].colors;
+  for(active_track=0;active_track<tracks;active_track++){
+   P end=pos(pn[active_track]-1);
+   rotated_art(skull_ring,44,(int)end.x,(int)end.y,0);
+   rotated_art(skull_art[0],44,(int)end.x,(int)end.y,0);
+   for(int j=0;j<5;j++){
+    P ball=pos(20+j*20);
+    marble_shadow((int)ball.x,(int)ball.y);
+    marble((int)ball.x,(int)ball.y,j%(int)stage_colors);
+   }
+  }
+  rotated_art(frog_art[0],52,(int)frog.x,(int)frog.y,0);
+  hud(12345,i,3,0,stages[i].goal);
+  assert(frame_hash()!=bare);
+ }
+ printf("PASS: %u native stage loads/renders (%u dual-track stages); splash=%08x title=%08x\n",LEVEL_COUNT,dual,splash_hash,title_hash);
+ zip_close(z);return 0;
+}
