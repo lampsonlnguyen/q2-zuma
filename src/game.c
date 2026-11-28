@@ -326,6 +326,12 @@ static void rotated_art(const uint32_t *src,int size,int cx,int cy,float angle){
 }
 /* Power-up rules are native approximations; art is read from the IPG. */
 enum { NORMAL, SLOW, REVERSE, ACCURACY, BOMB };
+/* Provisional timing: isolate tunable gameplay values from rendering. */
+#define SLOW_SECONDS 5.0f
+#define REVERSE_SECONDS 3.0f
+#define ACCURACY_SECONDS 5.0f
+#define POWER_LIFETIME 12.0f
+#define POWER_INTERVAL 9u
 static uint32_t power_art[4][17*17], burst_art[13][38*38];
 static int power_ready,burst_ready;
 static void load_special(Zip *z){
@@ -651,7 +657,7 @@ int game_main(void){
   if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
   music_start((unsigned)level);ambience_start();effect(SFX_LAND);
   stage_colors=stages[level].colors;
-  struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count;float head,dist[MAX_BALL],offset[MAX_BALL];unsigned spawned,combo,streak_bonus;float insert_delay;int pending_gap;} chains[2]={0};
+  struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count;float head,dist[MAX_BALL],offset[MAX_BALL],power_life[MAX_BALL];unsigned spawned,combo,streak_bonus;float insert_delay;int pending_gap;} chains[2]={0};
   int initial=(int)stages[level].initial;
   /* aSET field 3 is a candidate score goal, not yet verified on an iPod. */
   unsigned goal=stages[level].goal;
@@ -694,7 +700,7 @@ int game_main(void){
    if(!paused){
     update_bursts(dt);score_update(dt);
     fire_age=clampf(fire_age+dt,0,1);stage_age=clampf(stage_age+dt,0,1);
-    slow=clampf(slow-dt,0,5);reverse=clampf(reverse-dt,0,3);accuracy=clampf(accuracy-dt,0,5);
+    slow=clampf(slow-dt,0,SLOW_SECONDS);reverse=clampf(reverse-dt,0,REVERSE_SECONDS);accuracy=clampf(accuracy-dt,0,ACCURACY_SECONDS);
     P previous=projectile;
     if(shot){
      projectile.x+=vel.x*dt;projectile.y+=vel.y*dt;
@@ -715,7 +721,7 @@ int game_main(void){
     float movement=dt*(reverse>0?-32:slow>0?10:speed);
     float *dist=chain->dist;
     chain->insert_delay=clampf(chain->insert_delay-dt,0,1);
-    for(int i=0;i<count;i++){dist[i]+=movement;float step=dt*180;chain->offset[i]=clampf(chain->offset[i],-100,100);if(chain->offset[i]>0)chain->offset[i]=clampf(chain->offset[i]-step,0,100);else chain->offset[i]=clampf(chain->offset[i]+step,-100,0);}
+    for(int i=0;i<count;i++){if(power[i]){chain->power_life[i]-=dt;if(chain->power_life[i]<=0)power[i]=NORMAL;}dist[i]+=movement;float step=dt*180;chain->offset[i]=clampf(chain->offset[i],-100,100);if(chain->offset[i]>0)chain->offset[i]=clampf(chain->offset[i]-step,0,100);else chain->offset[i]=clampf(chain->offset[i]+step,-100,0);}
     /* Matching ends pull the leading contiguous segment backward.
      * Nonmatching gaps close through forward travel of the rear segment. */
     chain_close_gaps(dist,balls,count,dt);
@@ -724,7 +730,10 @@ int game_main(void){
      dist[count]=count?dist[count-1]-20:20;chain->offset[count]=0;
      unsigned color=random_color();if(count>=2&&color==balls[count-1]&&color==balls[count-2])color=(color+1)%stage_colors;
      balls[count]=(unsigned char)color;
-     power[count]=(unsigned char)(power_ready&&++chain->spawned%9==0?1+(seed%4):0);
+     chain->spawned++;
+     int has_power=0;for(int j=0;j<count;j++)if(power[j])has_power=1;
+     power[count]=(unsigned char)(power_ready&&!has_power&&chain->spawned%POWER_INTERVAL==0?1+(seed%4):0);
+     chain->power_life[count]=POWER_LIFETIME;
      count++;head=dist[0];
     }
     chain->count=count;chain->head=head;
@@ -742,7 +751,7 @@ int game_main(void){
     }
     }
     /* Collect only along the unobstructed portion of the shot. */
-    if(shot&&jewel_life>0){
+    if(!lost&&shot&&jewel_life>0){
      float vx=projectile.x-previous.x,vy=projectile.y-previous.y;
      float contact=chain_hit_time(previous.x-jewel.x,previous.y-jewel.y,vx,vy,15);
      if(contact>=0&&contact<=hit_time){jewel_life=0;score+=100;score_pop(jewel,100);effect(SFX_COIN);}
@@ -766,9 +775,10 @@ int game_main(void){
      if(i>0&&i<count&&dist[i-1]-dist[i]>=40)at=dist[i-1]-20;
      memmove(balls+i+1,balls+i,(unsigned)(count-i));
      memmove(power+i+1,power+i,(unsigned)(count-i));
+     memmove(chain->power_life+i+1,chain->power_life+i,(unsigned)(count-i)*sizeof(float));
      memmove(dist+i+1,dist+i,(unsigned)(count-i)*sizeof *dist);
      memmove(chain->offset+i+1,chain->offset+i,(unsigned)(count-i)*sizeof(float));
-     balls[i]=(unsigned char)sc;power[i]=NORMAL;dist[i]=at;chain->offset[i]=0;count++;effect(CLICK);
+     balls[i]=(unsigned char)sc;power[i]=NORMAL;chain->power_life[i]=0;dist[i]=at;chain->offset[i]=0;count++;effect(CLICK);
      chain->insert_delay=0.12f;chain->pending_gap=gap_shot;
      for(int j=i-1;j>=0;j--)if(dist[j]<dist[j+1]+20){float old=dist[j];dist[j]=dist[j+1]+20;chain->offset[j]+=old-dist[j];}
      lo=i;hi=i;combo=1;chain->combo=1;
@@ -796,9 +806,9 @@ int game_main(void){
         if(left<lo){lo=left;j=lo-1;}
        }
        for(int j=lo;j<=hi;j++){
-        if(power[j]==SLOW){slow=5;effect(SFX_SLOW);}
-        if(power[j]==REVERSE){reverse=3;effect(SFX_REVERSE);}
-        if(power[j]==ACCURACY){accuracy=5;effect(SFX_ACCURACY);}
+        if(power[j]==SLOW){slow=SLOW_SECONDS;effect(SFX_SLOW);}
+        if(power[j]==REVERSE){reverse=REVERSE_SECONDS;effect(SFX_REVERSE);}
+        if(power[j]==ACCURACY){accuracy=ACCURACY_SECONDS;effect(SFX_ACCURACY);}
         spawn_burst(pos(dist[j]));
        }
        int n=hi-lo+1;
@@ -809,6 +819,7 @@ int game_main(void){
        score_pop(pos(dist[(lo+hi)/2]),points);score+=points;
        memmove(balls+lo,balls+hi+1,(unsigned)(count-hi-1));
        memmove(power+lo,power+hi+1,(unsigned)(count-hi-1));
+       memmove(chain->power_life+lo,chain->power_life+hi+1,(unsigned)(count-hi-1)*sizeof(float));
        memmove(dist+lo,dist+hi+1,(unsigned)(count-hi-1)*sizeof *dist);
        memmove(chain->offset+lo,chain->offset+hi+1,(unsigned)(count-hi-1)*sizeof(float));
        count-=n;
