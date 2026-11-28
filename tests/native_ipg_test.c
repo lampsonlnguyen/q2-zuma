@@ -56,6 +56,10 @@ int main(int argc,char **argv){
   unsigned temple=stages[i].id/10;
   if(temple!=previous_temple){assert(temple==previous_temple+1);temples++;previous_temple=temple;}
   assert(load(z,(int)i));
+  unsigned cached=stages[i].map;
+  assert(cached_map==(int)cached);
+  active_track=tracks-1;
+  assert(load(z,(int)i)&&active_track==0&&cached_map==(int)cached);
   assert(tracks==1||tracks==2);
   dual+=(tracks==2);
   for(int t=0;t<tracks;t++){

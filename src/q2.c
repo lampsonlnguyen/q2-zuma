@@ -29,6 +29,7 @@
 #include <unistd.h>
 
 #include "ps.h"
+#include "render_fast.h"
 
 #define VERSION "1.2.0-beta.3"
 #define APP_DIR "/mnt/mmc/.zuma"
@@ -87,7 +88,7 @@ static int fb_open(void) {
     fbd.line = fbd.fix[11];
     /* the Q2's panel, or nothing: xres, yres, yres_virtual, bpp, red's offset */
     if (fbd.var[0] != FB_W || fbd.var[1] != FB_H || fbd.var[3] < 2 * FB_H || fbd.var[6] != 32 ||
-        fbd.var[8] != 16 || fbd.line < FB_W * 4 || 2 * FB_H * fbd.line > fbd.fix[5])
+        fbd.var[8] != 16 || fbd.line < FB_W * 4 || fbd.line % 4 || 2 * FB_H * fbd.line > fbd.fix[5])
         return 0;
     fbd.mem = mmap(0, fbd.fix[5], PROT_READ | PROT_WRITE, MAP_SHARED, fbd.fd, 0);
     if (fbd.mem == MAP_FAILED) return 0;
@@ -101,11 +102,7 @@ static int fb_open(void) {
 void present(const uint32_t *frame) {
     if (!fbd.open) return;
     unsigned char *page = fbd.mem + fbd.back * fbd.line;
-    for (int x = 0; x < VIEW_W; ++x) {
-        uint32_t *out = (uint32_t *)(page + (unsigned)x * fbd.line) + (FB_W - 1);
-        const uint32_t *in = frame + x;
-        for (int y = 0; y < VIEW_H; ++y, in += VIEW_W) out[-y] = *in | 0xff000000u;
-    }
+    render_rotate((uint32_t *)page, fbd.line / sizeof(uint32_t), frame, VIEW_W, VIEW_H);
     fbd.var[5] = fbd.back;
     ioctl(fbd.fd, FBIOPAN_DISPLAY, fbd.var);
     fbd.back = fbd.back ? 0 : FB_H;

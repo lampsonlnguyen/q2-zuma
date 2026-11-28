@@ -10,6 +10,7 @@
 #include "resume.h"
 #include "reconstruction.h"
 #include "dialog.h"
+#include "render_fast.h"
 #include <unistd.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -249,9 +250,13 @@ static int load_catalog(Zip *z){
  free(p);logf_("Adventure catalog: %u stages",level_count);
  return ok&&level_count==76;
 }
+static int cached_map=-1;
 static int load(Zip *z,int level){
  if(level<0||(unsigned)level>=LEVEL_COUNT)return 0;
- const LevelDef *def=&maps[stages[level].map];
+ unsigned map=stages[level].map;
+ if(cached_map==(int)map){active_track=0;logf_("Stage %u: reused map %u",stages[level].id,map);return 1;}
+ cached_map=-1;
+ const LevelDef *def=&maps[map];
  unsigned n,m,w,h;uint32_t pal[256];const uint8_t *pix;Resource art,track,center,layout;
  TrackLayout tl;
  uint8_t *a=zip_read(z,def->archive,&n),*g=zip_read(z,"zuma_game.ro",&m);
@@ -306,7 +311,7 @@ static int load(Zip *z,int level){
   for(int t=0;t<tracks;t++)if(pn[t]<300)ok=0;
   logf_("Stage %u map %u: %d tracks, %d/%d samples, valid %d",stages[level].id,stages[level].map,tracks,pn[0],pn[1],ok);
  }
- free(a);free(g);return ok;
+ free(a);free(g);if(ok)cached_map=(int)map;return ok;
 }
 static int covered(float d){return d>=0&&hidden[active_track][clampi((int)d,0,pn[active_track]-1)];}
 static P pos(float d){return path[active_track][clampi((int)d,0,pn[active_track]-1)];}
@@ -349,7 +354,7 @@ static void load_marbles(Zip *z){
 #define ROT_STEPS 200
 typedef struct {const uint32_t *source;int angle;unsigned age;uint32_t px[ROT_SIDE*ROT_SIDE];} RotCache;
 static RotCache rotations[ROT_SLOTS];
-static unsigned rotation_age;
+static unsigned rotation_age,rotation_hits,rotation_misses;
 static uint32_t scaled_marbles[6][10][20*20];
 static uint32_t shadow_px[19*19];
 static unsigned roll_frame;
@@ -398,10 +403,11 @@ static void rotated_art(const uint32_t *src,int size,int cx,int cy,float angle){
  RotCache *slot=&rotations[0];
  for(int i=0;i<ROT_SLOTS;i++){
   RotCache *r=&rotations[i];
-  if(r->source==src&&r->angle==key){slot=r;goto draw;}
+  if(r->source==src&&r->angle==key){rotation_hits++;slot=r;goto draw;}
   if(!r->source||(slot->source&&r->age<slot->age))slot=r;
  }
  {
+  rotation_misses++;
   float theta=key*TAU/ROT_STEPS,cs=fcos(theta)/1.2f,sn=fsin(theta)/1.2f;
   int radius=size*9/10,side=radius*2+1;
   memset(slot->px,0,(unsigned)(side*side)*sizeof(uint32_t));
@@ -428,11 +434,12 @@ enum { NORMAL, SLOW, REVERSE, ACCURACY, BOMB };
 #define POWER_LIFETIME 12.0f
 #define POWER_INTERVAL 9u
 static uint32_t power_art[6][4][17*17], burst_art[13][38*38];
+static uint32_t scaled_power[6][4][20*20];
 static int power_ready,burst_ready;
 static uint32_t sparkle_art[6][10*10];
 static int sparkle_ready;
 static uint32_t coin_art[COIN_FRAMES][COIN_SIDE*COIN_SIDE];
-static uint32_t temple_backdrop[RECON_W*RECON_H];
+static uint32_t *temple_backdrop;
 static uint32_t temple_idol[137*116],temple_left[108*77],temple_right[113*81];
 static uint32_t temple_doors[2][3][33*42];
 static const unsigned door_w[]={27,26,26},door_h[]={29,42,28};
@@ -443,6 +450,7 @@ static void load_special(Zip *z){
  power_ready=p&&ro_get(p,n,"aBST",9,&bank);
  for(int c=0;c<6&&power_ready;c++)for(int i=0;i<4;i++)
   if(!ro_sprite(bank,base[c]+10+(i==0?3:i==1?1:i==2?0:2),power_art[c][i],17*17,&w,&h)||w!=17||h!=17){power_ready=0;break;}
+ if(power_ready)for(int c=0;c<6;c++)for(int i=0;i<4;i++)render_scale(scaled_power[c][i],20,20,power_art[c][i],17,17);
  burst_ready=p&&ro_get(p,n,"aBST",10,&bank);
  for(int i=0;i<13&&burst_ready;i++)
   if(!ro_sprite(bank,332+i,burst_art[i],38*38,&w,&h)||w!=38||h!=38)burst_ready=0;
@@ -459,7 +467,7 @@ static void load_special(Zip *z){
    temple_ready=ro_sprite(bank,369+12*state+i,temple_doors[state][i],33*42,&w,&h)&&w==door_w[i]&&h==door_h[i];
  }
  recon_coins(coin_art);
- if(temple_ready)recon_temple(temple_backdrop);
+ /* Allocate the landscape only while entering a temple, not during gameplay. */
  free(p);logf_("Power-up art: %d; burst art: %d; sparkles: %d; shadow: %d; temple pieces: %d",power_ready,burst_ready,sparkle_ready,shadow_ready,temple_ready);
 }
 typedef struct {P p;float age;int sparkle;} Burst;
@@ -612,11 +620,23 @@ static int number_width(unsigned value){
  do{width+=(int)(digits[value%10].w+2)/3+1;value/=10;}while(value);
  return width;
 }
+/* Static strips: precompute nearest-neighbor samples once. Blending and
+ * layering still occur at the same point in the render order. */
+static uint32_t scaled_frame_top[352*28],scaled_frame_bottom[352*13],scaled_frame_left[18*225],scaled_frame_right[18*225];
+static int frame_cache_ready;
+static void frame_cache_init(void){
+ render_scale(scaled_frame_top,ORIGINAL_W,original_y(25)-original_y(0),frame_art,320,25);
+ render_scale(scaled_frame_bottom,ORIGINAL_W,original_y(240)-original_y(229),frame_bottom,320,11);
+ render_scale(scaled_frame_left,original_x(16)-original_x(0),original_y(229)-original_y(25),frame_left,16,204);
+ render_scale(scaled_frame_right,original_x(320)-original_x(305),original_y(229)-original_y(25),frame_right,15,204);
+ frame_cache_ready=1;
+}
 static void original_frame(void){
- original_blit(frame_left,16,204,0,25);
- original_blit(frame_right,15,204,305,25);
- original_blit(frame_bottom,320,11,0,229);
- original_blit(frame_art,320,25,0,0);
+ if(!frame_cache_ready)frame_cache_init();
+ rgba_blit(scaled_frame_left,original_x(16)-original_x(0),original_y(229)-original_y(25),original_x(0),original_y(25));
+ rgba_blit(scaled_frame_right,original_x(320)-original_x(305),original_y(229)-original_y(25),original_x(305),original_y(25));
+ rgba_blit(scaled_frame_bottom,ORIGINAL_W,original_y(240)-original_y(229),original_x(0),original_y(229));
+ rgba_blit(scaled_frame_top,ORIGINAL_W,original_y(25)-original_y(0),original_x(0),original_y(0));
 }
 static void hud(unsigned score,unsigned level,unsigned lives,unsigned earned,unsigned goal){
  if(!hud_ready)return;
@@ -745,6 +765,9 @@ static void temple_draw(unsigned temple,int lit){
 /* Returns zero on Back or quit; the caller has already checkpointed the stage. */
 static int temple_intro(unsigned temple){
  if(!temple_ready)return 1;
+ temple_backdrop=malloc((unsigned)RECON_W*RECON_H*sizeof *temple_backdrop);
+ if(!temple_backdrop){logf_("Temple: insufficient memory; using stage intro");return 1;}
+ recon_temple(temple_backdrop);
  uint64_t start=now_us();
  int previous=-1;
  while(!quit_asked()){
@@ -753,14 +776,14 @@ static int temple_intro(unsigned temple){
   if(lit!=previous){temple_draw(temple,lit);present(fb);previous=lit;}
   int k,d,b,c;
   while(next_event(&k,&d,&b,&c)){
-   if(k=='k'&&d&&b==K_RETURN)return 0;
+   if(k=='k'&&d&&b==K_RETURN){free(temple_backdrop);temple_backdrop=0;return 0;}
    if((k=='k'&&d&&b==K_CENTRE)||(k=='t'&&d=='d'&&b>=ORIGINAL_X&&b<ORIGINAL_X+ORIGINAL_W&&c>=ORIGINAL_Y&&c<ORIGINAL_Y+ORIGINAL_H)){
-    effect(BUTTON);temple_draw(temple,1);present(fb);return 1;
+    effect(BUTTON);temple_draw(temple,1);present(fb);free(temple_backdrop);temple_backdrop=0;return 1;
    }
   }
   sleep_us(20000);
  }
- return 0;
+ free(temple_backdrop);temple_backdrop=0;return 0;
 }
 static void stage_intro(unsigned level,unsigned score,unsigned lives,unsigned goal){
  uint64_t start=now_us();
@@ -800,6 +823,7 @@ static void stage_loss_screen(const struct Chain *chains,unsigned level,unsigned
   int frame=(int)(elapsed/40000u);
   if(frame!=last_frame){
    last_frame=frame;
+   uint64_t draw_start=now_us();
    memcpy(fb,bg,sizeof bg);
    for(active_track=0;active_track<tracks;active_track++){
     P end=pos(pn[active_track]-1);
@@ -1215,7 +1239,8 @@ int game_main(void){
   if(!resumed&&!quit_asked())stage_intro((unsigned)level,score,progress.lives,goal);
   if(!quit_asked()){ambience_start();if(!resumed)effect(SFX_LAND);}
   uint64_t last=now_us();
-  unsigned frames=0,late_frames=0,max_frame=0;
+  unsigned frames=0,late_frames=0,max_frame=0,sim_total=0,draw_total=0,present_total=0,work_total=0;
+  rotation_hits=rotation_misses=0;
   uint64_t stats_start=last;
   while(!quit_asked()){
    uint64_t frame_start=now_us();
@@ -1488,7 +1513,7 @@ int game_main(void){
     unsigned sf=(unsigned)(danger*(skull_frames-1)+0.5f);
     if(skull_ring_ready)rotated_art(skull_ring,44,(int)end.x,(int)end.y,0);
     rotated_art(skull_art[sf],44,(int)end.x,(int)end.y,0);
-    for(int i=chain->count-1;i>=0;i--){float distance=chain->dist[i]+chain->offset[i];if(distance<0||covered(distance))continue;P p=pos(distance);roll_frame=(unsigned)(distance/2);marble_shadow((int)p.x,(int)p.y);if(power_ready&&chain->power[i])hud_blit(power_art[chain->balls[i]][chain->power[i]-1],17,17,(int)p.x-10,(int)p.y-10,20,20,20);else marble((int)p.x,(int)p.y,chain->balls[i]);}
+    for(int i=chain->count-1;i>=0;i--){float distance=chain->dist[i]+chain->offset[i];if(distance<0||covered(distance))continue;P p=pos(distance);roll_frame=(unsigned)(distance/2);marble_shadow((int)p.x,(int)p.y);if(power_ready&&chain->power[i])rgba_blit(scaled_power[chain->balls[i]][chain->power[i]-1],20,20,(int)p.x-10,(int)p.y-10);else marble((int)p.x,(int)p.y,chain->balls[i]);}
    }
    int fx=(int)frog.x,fy=(int)frog.y;
    unsigned ff=fire_age<0.24f?(unsigned)(fire_age/0.24f*frog_frames):0;
@@ -1512,15 +1537,17 @@ int game_main(void){
    hud(score,(unsigned)level,progress.lives,destroyed_points,goal);
    if(stage_age<0.45f)darken((int)(220*(1-stage_age/0.45f)));
    if(paused)darken(120);
+   uint64_t present_start=now_us();
    present(fb);
    uint64_t frame_end=now_us();
-   unsigned work=frame_end>=frame_start&&frame_end-frame_start<1000000u?(unsigned)(frame_end-frame_start):1000000u;
+   unsigned work=render_elapsed(frame_start,frame_end);
+   sim_total+=render_elapsed(frame_start,draw_start);draw_total+=render_elapsed(draw_start,present_start);present_total+=render_elapsed(present_start,frame_end);work_total+=work;
    if(work>max_frame)max_frame=work;
    if(work>25000u)late_frames++;
    frames++;
    if(frame_end-stats_start>=5000000u){
-    logf_("Render stats: %u frames, %u over 25ms, max %u us",frames,late_frames,max_frame);
-    frames=late_frames=max_frame=0;stats_start=frame_end;
+    logf_("Perf: %u frames; %u late; max %u us; avg sim/input %u draw %u present %u work %u us; rotation hit/miss %u/%u",frames,late_frames,max_frame,sim_total/frames,draw_total/frames,present_total/frames,work_total/frames,rotation_hits,rotation_misses);
+    frames=late_frames=max_frame=sim_total=draw_total=present_total=work_total=0;rotation_hits=rotation_misses=0;stats_start=frame_end;
    }
    if(work<25000u)sleep_us(25000u-work);
   }
