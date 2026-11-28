@@ -651,7 +651,7 @@ int game_main(void){
   if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
   music_start((unsigned)level);ambience_start();effect(SFX_LAND);
   stage_colors=stages[level].colors;
-  struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count;float head,dist[MAX_BALL],offset[MAX_BALL];unsigned spawned,combo;float insert_delay;int pending_gap;} chains[2]={0};
+  struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count;float head,dist[MAX_BALL],offset[MAX_BALL];unsigned spawned,combo,streak_bonus;float insert_delay;int pending_gap;} chains[2]={0};
   int initial=(int)stages[level].initial;
   /* aSET field 3 is a candidate score goal, not yet verified on an iPod. */
   unsigned goal=stages[level].goal;
@@ -662,7 +662,7 @@ int game_main(void){
    for(int i=0;i<initial;i++){unsigned color=random_color();if(i>=2&&color==chains[t].balls[i-1]&&color==chains[t].balls[i-2])color=(color+1)%stage_colors;chains[t].balls[i]=(unsigned char)color;chains[t].dist[i]=chains[t].head-i*20;}
   }
   float slow=0,reverse=0,accuracy=0;
-  int gap_shot=0;float jewel_wait=12,jewel_life=0;P jewel={0,0};
+  unsigned streak=0;int gap_shot=0;float jewel_wait=12,jewel_life=0;P jewel={0,0};
   memset(bursts,0,sizeof bursts);memset(pops,0,sizeof pops);
   float fire_age=1.0f,stage_age=0;
   int loaded=(int)random_color(),next=(int)random_color(),shot=0,sc=0,paused=0;
@@ -701,8 +701,8 @@ int game_main(void){
 
     }
     jewel_wait-=dt;if(jewel_life>0){jewel_life-=dt;if(jewel_life<=0)effect(SFX_VANISH);}
-    if(jewel_wait<=0){jewel_wait=18;if(bonus_site_count){random_color();jewel=bonus_sites[seed%bonus_site_count];jewel_life=6;effect(SFX_JEWEL);}}
-    if(shot&&jewel_life>0){float dx=projectile.x-jewel.x,dy=projectile.y-jewel.y;if(dx*dx+dy*dy<225){jewel_life=0;score+=100;score_pop(jewel,100);effect(SFX_COIN);}}
+    if(jewel_wait<=0){jewel_wait=18;if(!zuma&&bonus_site_count){random_color();jewel=bonus_sites[seed%bonus_site_count];jewel_life=6;effect(SFX_JEWEL);}}
+    
     int lost=0,done=1,hit_track=-1,hit_index=-1;
     float hit_time=2;
     for(active_track=0;active_track<tracks;active_track++){
@@ -741,6 +741,12 @@ int game_main(void){
      }
     }
     }
+    /* Collect only along the unobstructed portion of the shot. */
+    if(shot&&jewel_life>0){
+     float vx=projectile.x-previous.x,vy=projectile.y-previous.y;
+     float contact=chain_hit_time(previous.x-jewel.x,previous.y-jewel.y,vx,vy,15);
+     if(contact>=0&&contact<=hit_time){jewel_life=0;score+=100;score_pop(jewel,100);effect(SFX_COIN);}
+    }
     if(!lost)for(active_track=0;active_track<tracks;active_track++){
     struct Chain *chain=&chains[active_track];
     unsigned char *balls=chain->balls,*power=chain->power;
@@ -768,6 +774,8 @@ int game_main(void){
      lo=i;hi=i;combo=1;chain->combo=1;
      while(lo&&balls[lo-1]==sc&&dist[lo-1]-dist[lo]<=21)lo--;
      while(hi+1<count&&balls[hi+1]==sc&&dist[hi]-dist[hi+1]<=21)hi++;
+     /* Provisional streak bonus: consecutive successful direct shots only. */
+     if(hi-lo>=2){if(streak<10)streak++;chain->streak_bonus=streak>=3?10u*streak:0;}else{streak=0;chain->streak_bonus=0;}
     }
     /* Reconnection can trigger a new match only once the gap is closed. */
     if(hi-lo<2){
@@ -795,7 +803,8 @@ int game_main(void){
        }
        int n=hi-lo+1;
        if(combo>1)effect(SFX_CHAIN);
-       unsigned points=zuma_match_points((unsigned)n,combo++,chain->pending_gap);
+       unsigned points=zuma_match_points((unsigned)n,combo++,chain->pending_gap)+chain->streak_bonus;
+       chain->streak_bonus=0;
        if(chain->pending_gap){effect(SFX_GAP);chain->pending_gap=0;}
        score_pop(pos(dist[(lo+hi)/2]),points);score+=points;
        memmove(balls+lo,balls+hi+1,(unsigned)(count-hi-1));
@@ -811,7 +820,7 @@ int game_main(void){
     chain->count=count;chain->head=count?dist[0]:0;
     if(count)done=0;
     }
-    if(shot&&(hit_track>=0||projectile.x<4||projectile.x>=371||projectile.y<43||projectile.y>=308))shot=0;
+    if(shot&&(hit_track>=0||projectile.x<4||projectile.x>=371||projectile.y<43||projectile.y>=308)){shot=0;streak=0;}
     if(!zuma&&zuma_goal_met(score-start_score,goal)){zuma=1;effect(CLEAR);logf_("Zuma goal reached: %u/%u",score-start_score,goal);}
     if(lost){music_stop();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);summary_screen(gameover_art,20,score);release_effects();zip_close(z);return 0;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);summary_screen(gameover_art,20,score);release_effects();zip_close(z);return 0;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
     if(zuma&&done){music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);summary_screen(complete_art,40,score);release_effects();zip_close(z);return 0;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
