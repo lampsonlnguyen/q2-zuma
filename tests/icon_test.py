@@ -1,65 +1,38 @@
-"""Verify the actual PNG bytes and theme-compatible alpha, without Pillow."""
-import importlib.util
+"""Protect the user-approved legacy icons from unintended regeneration."""
+import hashlib
 import struct
-import tempfile
+import sys
 import zlib
 from pathlib import Path
 
-spec=importlib.util.spec_from_file_location("zuma_icon",Path(__file__).resolve().parents[1]/"tools/icon.py")
-icon=importlib.util.module_from_spec(spec)
-spec.loader.exec_module(icon)
+EXPECTED = {
+    "icon.png": (52, "4a45eab1cc9e406320c8dd93f0b35e779698c981"),
+    "icon-40.png": (40, "faddfd180879d040781d4675ad97eeaa4e667454"),
+    "pane.png": (96, "fe66eb0835d833ab2bb1588a5d1a99fc65e7a92d"),
+}
 
-def read_png(path,n):
-    data=path.read_bytes()
-    assert data[:8]==b"\x89PNG\r\n\x1a\n"
-    pos=8
-    chunks=[]
-    compressed=bytearray()
-    while pos<len(data):
-        size=struct.unpack_from(">I",data,pos)[0]
-        kind=data[pos+4:pos+8]
-        payload=data[pos+8:pos+8+size]
-        crc=struct.unpack_from(">I",data,pos+8+size)[0]
-        assert zlib.crc32(kind+payload)&0xffffffff==crc
-        chunks.append(kind)
-        if kind==b"IHDR":
-            assert struct.unpack(">IIBBBBB",payload)==(n,n,8,6,0,0,0)
-        if kind==b"IDAT":
-            compressed.extend(payload)
-        pos+=size+12
-    assert pos==len(data) and chunks[0]==b"IHDR" and chunks[-1]==b"IEND"
-    raw=zlib.decompress(compressed)
-    assert len(raw)==n*(4*n+1)
-    rows=[]
-    for y in range(n):
-        start=y*(4*n+1)
-        assert raw[start]==0
-        rows.append([tuple(raw[start+1+4*x:start+5+4*x]) for x in range(n)])
-    return rows
-
-def check(out):
-    for name,size in (("icon.png",52),("icon-40.png",40)):
-        read_png(out/name,size)
-    rows=read_png(out/"pane.png",96)
-    pixels=[p for row in rows for p in row]
-    assert all(p[:3]==(255,255,255) for p in pixels)
-    assert rows[0][0][3]==0 and rows[95][95][3]==0
-    assert rows[43][34][3]==0 and rows[43][70][3]==0
-    assert rows[65][52][3]==0
-    assert rows[60][30][3]==255
-    assert any(0<p[3]<255 for p in pixels)
-    assert 0.15 < sum(p[3] for p in pixels)/(96*96*255) < 0.65
+def check(root):
+    for name,(size,sha) in EXPECTED.items():
+        data=(root/name).read_bytes()
+        actual=hashlib.sha1(("blob %d\0"%len(data)).encode()+data).hexdigest()
+        assert actual==sha,(name,actual)
+        assert data[:8]==b"\x89PNG\r\n\x1a\n"
+        pos=8
+        chunks=[]
+        while pos<len(data):
+            length=struct.unpack_from(">I",data,pos)[0]
+            kind=data[pos+4:pos+8]
+            payload=data[pos+8:pos+8+length]
+            crc=struct.unpack_from(">I",data,pos+8+length)[0]
+            assert zlib.crc32(kind+payload)&0xffffffff==crc
+            if kind==b"IHDR":
+                w,h,depth,color,compression,filtering,interlace=struct.unpack(">IIBBBBB",payload)
+                assert (w,h)==(size,size)
+                print(f"{name}: {w}x{h}, depth={depth}, PNG color type={color}")
+            chunks.append(kind)
+            pos+=length+12
+        assert pos==len(data) and chunks[0]==b"IHDR" and chunks[-1]==b"IEND"
+    print("Original icon set verified byte-for-byte")
 
 if __name__=="__main__":
-    import sys
-    if len(sys.argv)>1:
-        check(Path(sys.argv[1]))
-    else:
-        with tempfile.TemporaryDirectory() as tmp:
-            out=Path(tmp)
-            icon.generate(out)
-            check(out)
-            before=(out/"pane.png").read_bytes()
-            icon.generate(out)
-            assert (out/"pane.png").read_bytes()==before
-    print("Q2 shortcut and list PNG icons validated")
+    check(Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).resolve().parents[1])

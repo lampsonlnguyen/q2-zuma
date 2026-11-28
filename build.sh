@@ -39,7 +39,7 @@ ld.lld -m elf32ltsmip -e __start --dynamic-linker /lib/ld-linux-mipsn8.so.1 \
 rm -rf dist
 mkdir -p dist/.zuma
 cp build/q2-zuma dist/.zuma/q2-zuma
-python3 tools/icon.py dist/.zuma
+cp icon.png icon-40.png pane.png dist/.zuma/
 PYTHONDONTWRITEBYTECODE=1 python3 tests/icon_test.py dist/.zuma
 cp card/q2app dist/.zuma/
 cp LICENSE-ChallengerDeep.txt LICENSE dist/.zuma/

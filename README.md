@@ -10,4 +10,4 @@ Beta feedback: include zuma.log, firmware version and reproduction steps.
 
 ### Q2 Pod shortcut icon
 
-The package includes the existing 52×52 and 40×40 list icons, plus a 96×96 white-on-transparent frog-and-marbles `pane.png` for Q2 Pod 1.9.6 Split Home shortcuts. Firmware applies the theme colors. Set Zuma as the Shortcut in System settings → Display → Appearance, then highlight Shortcut on Split Home. No manifest change or original IPG artwork is required. Earlier firmware ignores the pane file.
+The package includes the restored original custom 52×52 and 40×40 list icons and 96×96 `pane.png` from the earlier icon set (commit ad04e33). Q2 Pod 1.9.6 uses the pane image's alpha mask for its theme colors. Set Zuma as the Shortcut in System settings → Display → Appearance, then highlight Shortcut on Split Home. No manifest change or original IPG artwork is required. Earlier firmware ignores the pane file.
