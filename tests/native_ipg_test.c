@@ -18,7 +18,7 @@ static unsigned frame_hash(void){
 }
 int main(int argc,char **argv){
  if(argc==1){
-  struct Chain probe[2]={{0}};
+  struct Chain probe[2]={0};
   stage_colors=6;
   probe[0].count=2;probe[0].balls[0]=1;probe[0].balls[1]=2;
   probe[1].count=1;probe[1].balls[0]=4;
