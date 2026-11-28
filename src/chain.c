@@ -68,3 +68,16 @@ unsigned chain_choose_color(unsigned mask,unsigned colors,unsigned draw){
  }
  return 0;
 }
+
+unsigned chain_mark_blast(const ChainPoint *points,const unsigned char *visible,
+ unsigned char *marked,int count,ChainPoint center,float radius){
+ if(radius<=0)return 0;
+ float r2=radius*radius;
+ unsigned added=0;
+ for(int i=0;i<count;i++){
+  if(!visible[i]||marked[i])continue;
+  float dx=points[i].x-center.x,dy=points[i].y-center.y;
+  if(dx*dx+dy*dy<=r2){marked[i]=1;added++;}
+ }
+ return added;
+}

@@ -1148,6 +1148,10 @@ int game_main(void){
      float contact=chain_hit_time(previous.x-jewel.x,previous.y-jewel.y,vx,vy,15);
      if(contact>=0&&contact<=hit_time){jewel_life=0;score+=100;score_pop(jewel,100);effect(SFX_COIN);}
     }
+    unsigned frame_clear_distance=0;
+    unsigned char remove_ball[2][MAX_BALL]={0};
+    int match_center[2]={-1,-1};
+    unsigned match_combo[2]={1,1};
     if(!lost)for(active_track=0;active_track<tracks;active_track++){
     struct Chain *chain=&chains[active_track];
     unsigned char *balls=chain->balls,*power=chain->power;
@@ -1185,46 +1189,82 @@ int game_main(void){
     /* Reconnection can trigger a new match only once the gap is closed. */
     if(hi-lo<2)chain_first_match(dist,balls,count,&lo,&hi);
     if(hi-lo>=2&&chain->insert_delay<=0){
-       effect(MATCH);
-       /* Expand bomb matches before removing the run. */
-       for(int j=lo;j<=hi;j++)if(power[j]==BOMB){
-        power[j]=NORMAL;effect(SFX_BOMB);
-        int left=clampi(j-2,0,count-1),right=clampi(j+2,0,count-1);
-        if(right>hi)hi=right;
-        if(left<lo){lo=left;j=lo-1;}
-       }
-       for(int j=lo;j<=hi;j++){
-        if(power[j]==SLOW){slow=SLOW_SECONDS;effect(SFX_SLOW);}
-        if(power[j]==REVERSE){reverse=REVERSE_SECONDS;effect(SFX_REVERSE);}
-        if(power[j]==ACCURACY){accuracy=ACCURACY_SECONDS;effect(SFX_ACCURACY);}
-        spawn_burst(pos(dist[j]));
-       }
-       int n=hi-lo+1;
-       if(combo>1)effect(SFX_CHAIN);
-       unsigned points=zuma_match_points((unsigned)n,combo++,chain->pending_gap)+chain->streak_bonus;
-       /* The original manual ties the progress meter to destroying marbles.
-        * Keep match points separate from collectible and completion awards. */
-       destroyed_points+=zuma_destroyed_points((unsigned)n);
-       chain->streak_bonus=0;
-       if(chain->pending_gap){effect(SFX_GAP);chain->pending_gap=0;}
-       score_pop(pos(dist[(lo+hi)/2]),points);score+=points;
-       memmove(balls+lo,balls+hi+1,(unsigned)(count-hi-1));
-       memmove(power+lo,power+hi+1,(unsigned)(count-hi-1));
-       memmove(chain->power_life+lo,chain->power_life+hi+1,(unsigned)(count-hi-1)*sizeof(float));
-       memmove(dist+lo,dist+hi+1,(unsigned)(count-hi-1)*sizeof *dist);
-       memmove(chain->offset+lo,chain->offset+hi+1,(unsigned)(count-hi-1)*sizeof(float));
-       if(count==n&&zuma){int left=clampi(pn[active_track]-(int)dist[0],0,MAX_PATH);clear_distance+=(unsigned)left;}
-       count-=n;
-       chain->combo=combo;
+     match_center[active_track]=(lo+hi)/2;
+     match_combo[active_track]=combo;
+     for(int j=lo;j<=hi;j++)remove_ball[active_track][j]=1;
     }else{
      int gaps=0;for(int i=1;i<count;i++)if(dist[i-1]-dist[i]>21)gaps=1;
      if(!gaps){chain->combo=1;if(chain->insert_delay<=0)chain->pending_gap=0;}
     }
     chain->count=count;chain->head=count?dist[0]:0;
-    if(count)done=0;
+    }
+    if(!lost){
+     /* The original manual describes a radius, not adjacent array indices.
+      * Snapshot actual displayed positions after insertion on both tracks.
+      * A 44 px radius is provisional, until original footage can be measured. */
+     ChainPoint points[2][MAX_BALL];
+     unsigned char visible[2][MAX_BALL]={0},detonated[2][MAX_BALL]={0};
+     int has_match=0;
+     for(int t=0;t<tracks;t++)if(match_center[t]>=0)has_match=1;
+     if(has_match){
+      for(active_track=0;active_track<tracks;active_track++){
+       struct Chain *chain=&chains[active_track];
+       for(int j=0;j<chain->count;j++){
+        float d=chain->dist[j]+chain->offset[j];P p=pos(d);
+        points[active_track][j]=(ChainPoint){p.x,p.y};
+        visible[active_track][j]=(unsigned char)(d>=0&&!covered(d));
+       }
+      }
+      int again;
+      do{
+       again=0;
+       for(int t=0;t<tracks;t++)for(int j=0;j<chains[t].count;j++){
+        if(!remove_ball[t][j]||detonated[t][j]||chains[t].power[j]!=BOMB)continue;
+        detonated[t][j]=1;effect(SFX_BOMB);again=1;
+        for(int u=0;u<tracks;u++)chain_mark_blast(points[u],visible[u],remove_ball[u],chains[u].count,points[t][j],44.0f);
+       }
+      }while(again);
+     }
+     for(active_track=0;active_track<tracks;active_track++){
+      struct Chain *chain=&chains[active_track];
+      int count=chain->count,n=0,first=-1;
+      for(int j=0;j<count;j++)if(remove_ball[active_track][j]){
+       if(first<0)first=j;
+       n++;
+       if(chain->power[j]==SLOW){slow=SLOW_SECONDS;effect(SFX_SLOW);}
+       if(chain->power[j]==REVERSE){reverse=REVERSE_SECONDS;effect(SFX_REVERSE);}
+       if(chain->power[j]==ACCURACY){accuracy=ACCURACY_SECONDS;effect(SFX_ACCURACY);}
+       spawn_burst(pos(chain->dist[j]+chain->offset[j]));
+      }
+      if(n){
+       effect(MATCH);
+       int direct=match_center[active_track]>=0;
+       unsigned combo=direct?match_combo[active_track]:1;
+       if(combo>1)effect(SFX_CHAIN);
+       unsigned points_earned=zuma_match_points((unsigned)n,combo,direct&&chain->pending_gap)+(direct?chain->streak_bonus:0);
+       destroyed_points+=zuma_destroyed_points((unsigned)n);
+       if(direct&&chain->pending_gap)effect(SFX_GAP);
+       chain->streak_bonus=0;chain->pending_gap=0;
+       int center=direct?match_center[active_track]:first;
+       score_pop(pos(chain->dist[center]+chain->offset[center]),points_earned);score+=points_earned;
+       if(count==n){int left=clampi(pn[active_track]-(int)chain->dist[0],0,MAX_PATH);frame_clear_distance+=(unsigned)left;}
+       /* A circular blast can hit disjoint segments, so compact each array
+        * together and leave the intervening distances for gap closure. */
+       int write=0;
+       for(int j=0;j<count;j++)if(!remove_ball[active_track][j]){
+        chain->balls[write]=chain->balls[j];chain->power[write]=chain->power[j];
+        chain->power_life[write]=chain->power_life[j];
+        chain->dist[write]=chain->dist[j];chain->offset[write]=chain->offset[j];write++;
+       }
+       chain->count=write;chain->head=write?chain->dist[0]:0;
+       chain->combo=combo+1;
+      }
+      if(chain->count)done=0;
+     }
     }
     if(shot&&(hit_track>=0||projectile.x<ORIGINAL_X||projectile.x>=ORIGINAL_X+ORIGINAL_W||projectile.y<ORIGINAL_Y||projectile.y>=ORIGINAL_Y+ORIGINAL_H)){shot=0;streak=0;}
     if(!zuma&&zuma_goal_met(destroyed_points,goal)){zuma=1;effect(CLEAR);logf_("Zuma goal reached: %u/%u",destroyed_points,goal);}
+    if(zuma&&!lost)clear_distance+=frame_clear_distance;
     if(zuma&&!lost&&!done)refresh_ammo(remaining_colors(chains,tracks),&loaded,&next);
     if(lost){finished=1;if(mode==1)resume_clear();music_stop();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);gameover_screen(score,challenge_best[level]);goto title_again;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);gameover_screen(score,progress.best);goto title_again;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
     if(zuma&&done){finished=1;if(mode==1)resume_clear();unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;logf_("Provisional clear bonus: %u",bonus);music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);stage_complete_screen(score);goto title_again;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);stage_complete_screen(score);if(progress.level==0&&!quit_asked())victory_screen(score);break;}

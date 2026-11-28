@@ -33,5 +33,15 @@ int main(void){
  assert(chain_choose_color(0,6,7)==1);
  assert(chain_choose_color(64,6,7)==1);
  assert(chain_choose_color(0,0,7)==0);
+ ChainPoint points[]={{0,0},{30,40},{51,0},{10,0},{-40,0}};
+ unsigned char visible[]={1,1,1,0,1},marked[]={1,0,0,0,0};
+ assert(chain_mark_blast(points,visible,marked,5,(ChainPoint){0,0},50)==2);
+ assert(marked[0]&&marked[1]&&!marked[2]&&!marked[3]&&marked[4]);
+ assert(chain_mark_blast(points,visible,marked,5,(ChainPoint){0,0},50)==0);
+ assert(chain_mark_blast(points,visible,marked,5,(ChainPoint){0,0},0)==0);
+ ChainPoint other[]={{5,5},{100,100}};
+ unsigned char ov[]={1,1},om[]={0,0};
+ assert(chain_mark_blast(other,ov,om,2,(ChainPoint){0,0},50)==1);
+ assert(om[0]&&!om[1]);
  return 0;
 }

@@ -11,4 +11,9 @@ int chain_first_match(const float *dist,const unsigned char *balls,int count,int
 unsigned chain_color_mask(const unsigned char *balls,int count,unsigned colors);
 /* Map a random draw uniformly onto the allowed colors. */
 unsigned chain_choose_color(unsigned mask,unsigned colors,unsigned draw);
+/* Mark all visible ball centers within a circular blast. Returns the count
+ * of newly marked balls; previously marked entries are retained. */
+typedef struct {float x,y;} ChainPoint;
+unsigned chain_mark_blast(const ChainPoint *points,const unsigned char *visible,
+ unsigned char *marked,int count,ChainPoint center,float radius);
 #endif
