@@ -1,0 +1,7 @@
+# Original music controls
+
+The original English instruction image specifies Play/Pause and Previous/Next for music control in main and pause menus, and Auto/Off/On music source selection. Q2 card apps with audio=1 receive the audio output after the firmware stops its player. Therefore Auto uses Zuma music and Off disables Zuma music; continuing firmware music concurrently is not implemented. This is a documented hardware integration limitation, not an assertion of identical iPod behavior.
+
+Main and pause menus now route the three music keys to the native mixer and use the wheel for menu navigation. Pause preserves the music playback position. Master volume and effects volume are separate; older settings remain readable. Decode requests are deferred while a worker is busy so changing tracks does not wait for the previous decode. The final app exit can still wait for an outstanding FFmpeg invocation.
+
+Actual IPG AAC files were inspected with ffprobe and decoded with FFmpeg on the host at mono U8 22050 Hz. PCM byte counts: m1 833024, m2 4980224, m4 210944, m5 418304, m6 418304. All fit the existing 5 MiB bound. Default selection of m1 for title and m2 for gameplay is provisional (m2 is the longest original track); exact original scene-to-track mapping has not been recovered. No music data is embedded or shipped. Q2 FFmpeg behavior, playback quality, and device timing remain untested.

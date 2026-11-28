@@ -49,7 +49,7 @@ static struct {
     unsigned len, step;
     uint64_t pos; /* pos and step 16.16 */
     int left, right;         /* 0-256 */
-    int loop;
+    int loop, paused;
 } chan[CHANNELS];
 
 static struct {
@@ -80,7 +80,7 @@ static void mix(int16_t *out, unsigned frames) {
     static int acc[2 * CHUNK];
     memset(acc, 0, sizeof acc);
     for (int c = 0; c < CHANNELS; ++c) {
-        if (!chan[c].data) continue;
+        if (!chan[c].data || chan[c].paused) continue;
         const uint8_t *d = chan[c].data;
         uint64_t pos = chan[c].pos;
         unsigned step = chan[c].step, len = chan[c].len;
@@ -234,6 +234,7 @@ int snd_play(const Sound *s, int vol, int pan, int loop) {
         chan[pick].pos = 0;
         chan[pick].step = (unsigned)(((uint64_t)s->rate << 16) / RATE);
         chan[pick].loop = loop;
+        chan[pick].paused = 0;
         levels(pick, vol, pan);
     }
     pthread_mutex_unlock(&lock);
@@ -244,6 +245,13 @@ void snd_set(int c, int vol, int pan) {
     if (c < 0 || c >= CHANNELS) return;
     pthread_mutex_lock(&lock);
     levels(c, vol, pan);
+    pthread_mutex_unlock(&lock);
+}
+
+void snd_pause(int c, int paused) {
+    if (c < 0 || c >= CHANNELS) return;
+    pthread_mutex_lock(&lock);
+    chan[c].paused = !!paused;
     pthread_mutex_unlock(&lock);
 }
 

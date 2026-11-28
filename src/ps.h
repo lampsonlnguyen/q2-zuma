@@ -45,6 +45,7 @@ void snd_start(const char *device, const char *volume);
 void snd_shutdown(void);
 int snd_play(const Sound *s, int vol, int pan, int loop); /* vol 0-256, pan -256..256; a channel or -1 */
 void snd_set(int ch, int vol, int pan);
+void snd_pause(int ch, int paused);
 void snd_stop(int ch);
 void snd_stop_all(void);
 int snd_on(void);
