@@ -51,7 +51,7 @@ Sound music_load(Zip *z,const char *name){
    if(ok){
     /* Paths consist only of fixed text and mkdtemp's generated suffix.
      * Decode to a seekable file; no second ALSA client or network input. */
-    snprintf(cmd,sizeof cmd,"/usr/bin/ffmpeg -nostdin -v error -y -i '%s' -vn -ac 1 -ar 22050 -f u8 -fs %u '%s'",input,MUSIC_CAP,output);
+    snprintf(cmd,sizeof cmd,"/usr/bin/ffmpeg -nostdin -v error -threads 1 -y -i '%s' -vn -ac 1 -ar 22050 -f u8 -fs %u '%s'",input,MUSIC_CAP,output);
     if(system(cmd)==0)s=read_pcm(output);
    }
   }

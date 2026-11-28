@@ -5,6 +5,7 @@
 #include "track.h"
 #include "scoring.h"
 #include "music.h"
+#include <pthread.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -96,21 +97,65 @@ static void effect(int i){if(effects[i].data&&sfx_volume)snd_play(&effects[i],(i
 static void ambience_stop(void){if(ambience_channel>=0)snd_stop(ambience_channel);ambience_channel=-1;}
 static void ambience_start(void){ambience_stop();if(ambience_volume&&effects[SFX_ROLL].data)ambience_channel=snd_play(&effects[SFX_ROLL],(int)(256*ambience_volume/100),0,1);}
 
-/* Decode original music on-device, keeping only one bounded PCM track. */
+/* One worker owns a separate ZIP handle; only the main thread owns playback.
+ * Keep one decoded track for retries, never allocate a second cached track. */
+static pthread_t music_thread;
+static pthread_mutex_t music_lock=PTHREAD_MUTEX_INITIALIZER;
+static int music_pending,music_ready,music_cached=-1,music_requested=-1;
+static Sound music_result;
+static const char *const music_names[]={"m1","m2","m4","m5","m6"};
+static void *music_worker(void *unused){
+ (void)unused;
+ Zip *archive=zip_open("Zuma 1.0.ipg");
+ Sound result=archive?music_load(archive,music_names[music_requested]):(Sound){0};
+ if(archive)zip_close(archive);
+ pthread_mutex_lock(&music_lock);
+ music_result=result;music_ready=1;
+ pthread_mutex_unlock(&music_lock);
+ return 0;
+}
 static void music_stop(void){
  if(music_channel>=0)snd_stop(music_channel);
  music_channel=-1;
- free((void *)music.data);music=(Sound){0};
 }
-static void music_start(Zip *z,unsigned stage){
- static const char *const names[]={"m1","m2","m4","m5","m6"};
+static void music_join(void){
+ if(!music_pending)return;
+ pthread_join(music_thread,0);
+ music_pending=0;
+ music_ready=0;
+ music=music_result;music_result=(Sound){0};
+ music_cached=music.data?music_requested:-1;
+}
+static void music_poll(void){
+ if(!music_pending)return;
+ pthread_mutex_lock(&music_lock);
+ int ready=music_ready;
+ pthread_mutex_unlock(&music_lock);
+ if(!ready)return;
+ music_join();
+ if(music.data&&music_volume&&snd_on())
+  music_channel=snd_play(&music,(int)(256*music_volume/100),0,1);
+}
+static void music_start(unsigned stage){
+ int wanted=(int)(stage%5);
  music_stop();
+ if(music_pending)music_join();
  if(!music_volume||!snd_on())return;
- music=music_load(z,names[stage%5]);
- if(music.data)music_channel=snd_play(&music,(int)(256*music_volume/100),0,1);
+ if(music_cached==wanted&&music.data){
+  music_channel=snd_play(&music,(int)(256*music_volume/100),0,1);
+  return;
+ }
+ free((void *)music.data);music=(Sound){0};music_cached=-1;
+ music_requested=wanted;
+ music_pending=!pthread_create(&music_thread,0,music_worker,0);
+ if(!music_pending)logf_("Music: worker creation failed");
+}
+static void music_release(void){
+ music_stop();music_join();
+ free((void *)music.data);music=(Sound){0};music_cached=-1;
 }
 static void release_effects(void){
- music_stop();ambience_stop();snd_stop_all();
+ music_release();ambience_stop();snd_stop_all();
  for(int i=0;i<EFFECT_COUNT;i++){free((void *)effects[i].data);effects[i]=(Sound){0};}
 }
 /* aGML maps global background ID (path index + 5) to each archive's local plane. */
@@ -715,8 +760,10 @@ int game_main(void){
   unsigned start_score=score;
   int retry=0;
   progress.level=(unsigned)level;progress.score=score;if(mode==1)progress_save(progress);
+  uint64_t load_start=now_us();
   if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
-  music_start(z,(unsigned)level);ambience_start();effect(SFX_LAND);
+  logf_("Stage load: %u us",(unsigned)(now_us()-load_start));
+  music_start((unsigned)level);ambience_start();effect(SFX_LAND);
   stage_colors=stages[level].colors;
   struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count;float head,dist[MAX_BALL],offset[MAX_BALL],power_life[MAX_BALL];unsigned spawned,combo,streak_bonus;float insert_delay;int pending_gap;} chains[2]={0};
   int initial=(int)stages[level].initial;
@@ -740,6 +787,7 @@ int game_main(void){
   uint64_t stats_start=last;
   while(!quit_asked()){
    uint64_t frame_start=now_us();
+   music_poll();
    int k,a,b,c;
    while(next_event(&k,&a,&b,&c)){
     if(k=='w')angle-=a*TAU/200;
@@ -808,6 +856,8 @@ int game_main(void){
      for(int i=0;i<count;i++){
       if(dist[i]<0||covered(dist[i]+chain->offset[i]))continue;
       P p=pos(dist[i]);float dx=previous.x-p.x,dy=previous.y-p.y;
+      /* Cheap swept AABB rejection before quadratic intersection. */
+      if(dx>20+fabs_(vx)||dx< -20-fabs_(vx)||dy>20+fabs_(vy)||dy< -20-fabs_(vy))continue;
       float along=chain_hit_time(dx,dy,vx,vy,20);
       if(along>=0&&along<hit_time){hit_time=along;hit_track=active_track;hit_index=i;}
      }
@@ -897,8 +947,8 @@ int game_main(void){
     }
     if(shot&&(hit_track>=0||projectile.x<4||projectile.x>=371||projectile.y<43||projectile.y>=308)){shot=0;streak=0;}
     if(!zuma&&zuma_goal_met(score-start_score,goal)){zuma=1;effect(CLEAR);logf_("Zuma goal reached: %u/%u",score-start_score,goal);}
-    if(lost){music_stop();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);gameover_screen(score,challenge_best[level]);goto title_again;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);gameover_screen(score,progress.best);goto title_again;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
-    if(zuma&&done){unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;logf_("Provisional clear bonus: %u",bonus);music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);summary_screen(complete_art,40,score);goto title_again;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
+    if(lost){music_stop();music_join();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);gameover_screen(score,challenge_best[level]);goto title_again;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);gameover_screen(score,progress.best);goto title_again;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
+    if(zuma&&done){unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;logf_("Provisional clear bonus: %u",bonus);music_stop();music_join();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);summary_screen(complete_art,40,score);goto title_again;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
    }
    memcpy(fb,bg,sizeof bg);
    for(active_track=0;active_track<tracks;active_track++){

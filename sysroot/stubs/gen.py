@@ -22,7 +22,7 @@ LIBS = {
             strlen strncmp strrchr strstr strtol system rmdir unlink usleep vfprintf'''.split(),
     },
     'libpthread.so.0': {'data': [], 'versioned': {'GLIBC_2.2': ['pthread_create']},
-                        'text': 'pthread_mutex_lock pthread_mutex_unlock pthread_timedjoin_np'.split()},
+                        'text': 'pthread_join pthread_mutex_lock pthread_mutex_unlock pthread_timedjoin_np'.split()},
     'libasound.so.2': {'data': [], 'text': '''snd_pcm_open snd_pcm_close snd_pcm_drop snd_pcm_recover
         snd_pcm_set_params snd_pcm_writei snd_strerror'''.split()},
 }
