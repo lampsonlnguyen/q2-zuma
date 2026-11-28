@@ -1374,7 +1374,9 @@ int game_main(void){
      projectile.x=previous.x+(projectile.x-previous.x)*hit_time;
      projectile.y=previous.y+(projectile.y-previous.y)*hit_time;
      shot=0;
-     P ahead=pos(dist[i]+10),behind=pos(dist[i]-10);
+     /* Use the same animated track coordinate as swept collision detection. */
+     float impact_dist=dist[i]+chain->offset[i];
+     P ahead=pos(impact_dist+10),behind=pos(impact_dist-10);
      float ax=ahead.x-projectile.x,ay=ahead.y-projectile.y,bx=behind.x-projectile.x,by=behind.y-projectile.y;
      if(ax*ax+ay*ay>bx*bx+by*by)i++;
      float at=i<count?dist[i]+20:dist[i-1]-20;
