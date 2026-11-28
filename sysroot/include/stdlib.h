@@ -12,6 +12,7 @@ int atexit(void (*)(void));
 char *getenv(const char *);
 int setenv(const char *, const char *, int);
 int system(const char *);
+char *mkdtemp(char *);
 int atoi(const char *);
 long atol(const char *);
 double atof(const char *);

@@ -17,9 +17,9 @@ LIBS = {
         'versioned': {'GLIBC_2.2': ['fopen', 'fclose']},
         'text': '''__libc_start_main __errno_location access atoi bcmp bind calloc chdir clock_gettime close
             closedir exit fflush fgets memchr puts fprintf fputc fputs fread free freopen fscanf fseek ftell fwrite
-            getenv ioctl malloc memcmp memcpy memmove memset mmap open opendir printf read readdir
+            getenv ioctl malloc mkdtemp memcmp memcpy memmove memset mmap open opendir printf read readdir
             realloc recv rename setvbuf signal snprintf socket sscanf strcasecmp strchr strcmp strcpy
-            strlen strncmp strrchr strstr strtol unlink usleep vfprintf'''.split(),
+            strlen strncmp strrchr strstr strtol system rmdir unlink usleep vfprintf'''.split(),
     },
     'libpthread.so.0': {'data': [], 'versioned': {'GLIBC_2.2': ['pthread_create']},
                         'text': 'pthread_mutex_lock pthread_mutex_unlock pthread_timedjoin_np'.split()},

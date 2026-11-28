@@ -9,6 +9,8 @@ check:
 	/tmp/q2-zuma-track-test
 	cc -Wall -Wextra -Werror -Isrc tests/scoring_test.c src/scoring.c -o /tmp/q2-zuma-scoring-test
 	/tmp/q2-zuma-scoring-test
+	cc -Wall -Wextra -Werror -Isrc tests/music_test.c src/music.c -o /tmp/q2-zuma-music-test
+	/tmp/q2-zuma-music-test
 clean:
 	rm -rf build dist
 .PHONY: all check clean

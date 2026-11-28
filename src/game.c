@@ -4,6 +4,7 @@
 #include "chain.h"
 #include "track.h"
 #include "scoring.h"
+#include "music.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -95,27 +96,18 @@ static void effect(int i){if(effects[i].data&&sfx_volume)snd_play(&effects[i],(i
 static void ambience_stop(void){if(ambience_channel>=0)snd_stop(ambience_channel);ambience_channel=-1;}
 static void ambience_start(void){ambience_stop();if(ambience_volume&&effects[SFX_ROLL].data)ambience_channel=snd_play(&effects[SFX_ROLL],(int)(256*ambience_volume/100),0,1);}
 
-/* Optional PCM prepared from the player's own IPG by tools/prepare_music.py.
- * No AAC decoder or additional ALSA client is needed on the Q2. */
+/* Decode original music on-device, keeping only one bounded PCM track. */
 static void music_stop(void){
  if(music_channel>=0)snd_stop(music_channel);
  music_channel=-1;
  free((void *)music.data);music=(Sound){0};
 }
-static void music_start(unsigned stage){
- static const char *const files[]={"music/m1.pcm","music/m2.pcm","music/m4.pcm","music/m5.pcm","music/m6.pcm"};
+static void music_start(Zip *z,unsigned stage){
+ static const char *const names[]={"m1","m2","m4","m5","m6"};
  music_stop();
  if(!music_volume||!snd_on())return;
- FILE *f=fopen(files[stage%5],"rb");
- if(!f)return;
- unsigned cap=5u*1024u*1024u;
- uint8_t *p=malloc(cap);
- if(p){
-  unsigned n=(unsigned)fread(p,1,cap,f);
-  if(n&&n<cap){music=(Sound){p,n,22050};music_channel=snd_play(&music,(int)(256*music_volume/100),0,1);}
-  else free(p);
- }
- fclose(f);
+ music=music_load(z,names[stage%5]);
+ if(music.data)music_channel=snd_play(&music,(int)(256*music_volume/100),0,1);
 }
 static void release_effects(void){
  music_stop();ambience_stop();snd_stop_all();
@@ -724,7 +716,7 @@ int game_main(void){
   int retry=0;
   progress.level=(unsigned)level;progress.score=score;if(mode==1)progress_save(progress);
   if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
-  music_start((unsigned)level);ambience_start();effect(SFX_LAND);
+  music_start(z,(unsigned)level);ambience_start();effect(SFX_LAND);
   stage_colors=stages[level].colors;
   struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count;float head,dist[MAX_BALL],offset[MAX_BALL],power_life[MAX_BALL];unsigned spawned,combo,streak_bonus;float insert_delay;int pending_gap;} chains[2]={0};
   int initial=(int)stages[level].initial;
