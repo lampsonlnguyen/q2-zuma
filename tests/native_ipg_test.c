@@ -47,6 +47,10 @@ int main(int argc,char **argv){
  memcpy(fb,title_bg,sizeof title_bg);
  for(int i=0;i<6;i++)menu_button((unsigned)i,i,i==0,1);
  unsigned title_hash=frame_hash();assert(title_hash!=splash_hash);
+ dialog_panel();
+ dlabel("EXIT & SAVE",187,112,236,2,0xffdd58);
+ dialog_button(2,187,236,1);
+ assert(frame_hash()!=title_hash);
  unsigned dual=0,temples=0,previous_temple=0;
  for(unsigned i=0;i<LEVEL_COUNT;i++){
   unsigned temple=stages[i].id/10;

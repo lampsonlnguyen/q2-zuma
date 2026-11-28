@@ -9,6 +9,7 @@
 #include "splash.h"
 #include "resume.h"
 #include "reconstruction.h"
+#include "dialog.h"
 #include <unistd.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -641,7 +642,7 @@ static MenuArt menu_art[6];
 static uint32_t stage_letters[5][19*40];
 static const int stage_letter_width[]={18,13,19,18,15};
 static int stage_letters_ready;
-static uint32_t title_bg[VIEW_W*VIEW_H],dialog_bg[VIEW_W*VIEW_H],original_buttons[3][83*24],original_buttons_idle[3][83*24],instructions_art[240*21],dialog_crest[76*68],gameover_art[240*20],scores_art[240*21],complete_art[240*40],victory_art[240*26],stats_art[240*20];
+static uint32_t title_bg[VIEW_W*VIEW_H],dialog_bg[VIEW_W*VIEW_H],original_buttons[3][83*24],original_buttons_idle[3][83*24],instructions_art[240*21],dialog_crest[76*68],gameover_art[240*20],scores_art[240*21],complete_art[240*40],victory_art[240*26],stats_art[240*20],credits_art[240*20];
 enum {TITLE_X=ORIGINAL_X,TITLE_Y=ORIGINAL_Y,TITLE_W=ORIGINAL_W,TITLE_H=ORIGINAL_H};
 static const int menu_rows[]={23,58,87,114,143,176};
 static int menu_x(int x){return TITLE_X+x*TITLE_W/320;}
@@ -657,7 +658,7 @@ static int menu_load(Zip *z){
   menu_art[i].h=heights[i];
   ok=menu_exact(bank,437+2*i,menu_art[i].plate,120,heights[i])&&menu_exact(bank,436+2*i,menu_art[i].label,120,heights[i]);
  }
- ok=ok&&ro_get(p,n,"aBST",1,&bank)&&menu_exact(bank,453,original_buttons[0],83,24)&&menu_exact(bank,451,original_buttons[1],83,24)&&menu_exact(bank,465,original_buttons[2],83,24)&&menu_exact(bank,452,original_buttons_idle[0],83,24)&&menu_exact(bank,450,original_buttons_idle[1],83,24)&&menu_exact(bank,464,original_buttons_idle[2],83,24)&&menu_exact(bank,456,instructions_art,240,21)&&menu_exact(bank,417,dialog_crest,76,68)&&menu_exact(bank,457,gameover_art,240,20)&&menu_exact(bank,454,scores_art,240,21)&&menu_exact(bank,505,complete_art,240,40)&&menu_exact(bank,459,victory_art,240,26)&&menu_exact(bank,455,stats_art,240,20);
+ ok=ok&&ro_get(p,n,"aBST",1,&bank)&&menu_exact(bank,453,original_buttons[0],83,24)&&menu_exact(bank,451,original_buttons[1],83,24)&&menu_exact(bank,465,original_buttons[2],83,24)&&menu_exact(bank,452,original_buttons_idle[0],83,24)&&menu_exact(bank,450,original_buttons_idle[1],83,24)&&menu_exact(bank,464,original_buttons_idle[2],83,24)&&menu_exact(bank,456,instructions_art,240,21)&&menu_exact(bank,417,dialog_crest,76,68)&&menu_exact(bank,457,gameover_art,240,20)&&menu_exact(bank,454,scores_art,240,21)&&menu_exact(bank,505,complete_art,240,40)&&menu_exact(bank,459,victory_art,240,26)&&menu_exact(bank,455,stats_art,240,20)&&menu_exact(bank,458,credits_art,240,20);
  stage_letters_ready=ok;
  for(unsigned i=0;i<5&&stage_letters_ready;i++)
   stage_letters_ready=menu_exact(bank,500+i,stage_letters[i],(unsigned)stage_letter_width[i],40);
@@ -866,46 +867,104 @@ static void summary_screen(const uint32_t *art,int h,unsigned score){
  * and purple selected buttons. Exact original layout code is unavailable.
  * Use original secondary background and button resources instead of title art. */
 static void dialog_panel(void){
- memcpy(fb,dialog_bg,sizeof dialog_bg);darken(95);
- rect(43,47,289,226,0x7e7960,256);
- rect_frame(43,47,289,226,0xc9c2a0,256);
- rect(53,57,269,206,0x4c5944,256);
- rect_frame(53,57,269,206,0xa9a68a,256);
- /* Original localized stone idol; placement follows the manual's crest. */
- hud_blit(dialog_crest,76,68,159,29,56,50,56);
+ memcpy(fb,dialog_bg,sizeof dialog_bg);darken(100);
+ rect(43,47,289,226,0x342e22,256);
+ rect_frame(43,47,289,226,0xd09854,256);
+ rect(46,50,283,220,0x9b9884,256);
+ /* Small stone blocks and bevels follow the manual's dialog border. */
+ for(int x=49;x<327;x+=13){
+  rect(x,51,1,8,0x777866,256);rect(x,261,1,8,0x777866,256);
+ }
+ for(int y=60;y<260;y+=12){
+  rect(47,y,8,1,0x777866,256);rect(320,y,8,1,0x777866,256);
+ }
+ rect_frame(48,52,279,216,0xd6c6a7,256);
+ rect(56,60,263,200,0x454f39,256);
+ rect_frame(56,60,263,200,0x303b29,256);
+ static const int corners[4][2]={{45,49},{315,49},{45,256},{315,256}};
+ for(int i=0;i<4;i++){
+  rect(corners[i][0],corners[i][1],15,15,0xaaa48e,256);
+  rect_frame(corners[i][0],corners[i][1],15,15,0xe0cba9,256);
+ }
+ hud_blit(dialog_crest,76,68,153,26,68,61,68);
+}
+static void dlabel(const char *s,int cx,int y,int max_width,int scale,uint32_t color){
+ dialog_text(fb,VIEW_W,VIEW_H,s,cx,y,max_width,scale,color);
 }
 static void dialog_button(int id,int cx,int y,int selected){
  hud_blit(selected?original_buttons[id]:original_buttons_idle[id],83,24,cx-41,y,83,24,83);
 }
-static void victory_screen(unsigned score){
- dialog_panel();
- hud_blit(victory_art,240,26,67,80,240,26,240);
- hud_blit(stats_art,240,20,67,120,240,20,240);
- number(score,187-number_width(score)/2,158);
- dialog_button(2,187,238,1);
- present(fb);wait_key();
+static int button_hit(int cx,int y,int x,int yy){
+ return dialog_contains((DialogRect){cx-41,y,83,24},x,yy);
 }
-
-static int choice(const char *title,const char *const *rows,int n){
- int selected=0,wheel=0,dirty=1;
- int top=104+(6-n)*11;
+static void credits_screen(void){
+ dialog_panel();
+ hud_blit(credits_art,240,20,67,84,240,20,240);
+ dlabel("ZUMA",187,119,236,2,0xffdf7a);
+ dlabel("POPCAP GAMES, INC.",187,148,236,2,0xe9d9a4);
+ dlabel("CO-DEVELOPED BY ASTRAWARE",187,175,236,1,0xe9d9a4);
+ dlabel("Q2 NATIVE PORT",187,200,236,1,0xe9d9a4);
+ dialog_button(2,187,236,1);
+ present(fb);
+ while(!quit_asked()){
+  music_poll();
+  int k,d,x,y;
+  while(next_event(&k,&d,&x,&y))
+   if((k=='k'&&d&&(x==K_CENTRE||x==K_RETURN))||(k=='t'&&d=='d'&&button_hit(187,236,x,y)))return;
+  sleep_us(20000);
+ }
+}
+static void victory_screen(unsigned score){
+ uint64_t start=now_us();
+ int previous=-1;
+ while(!quit_asked()){
+  unsigned elapsed=(unsigned)(now_us()-start);
+  int phase=elapsed<600000u?0:elapsed<1200000u?1:2;
+  if(phase!=previous){
+   dialog_panel();
+   hud_blit(victory_art,240,26,67,80,240,26,240);
+   if(phase>=1){
+    hud_blit(stats_art,240,20,67,119,240,20,240);
+    number(score,187-number_width(score)/2,158);
+   }
+   if(phase>=2){dialog_button(1,187,236,1);}
+   present(fb);previous=phase;
+  }
+  int k,d,x,y;
+  while(next_event(&k,&d,&x,&y)){
+   if(k=='k'&&d&&x==K_RETURN)return;
+   if(phase==2&&((k=='k'&&d&&x==K_CENTRE)||(k=='t'&&d=='d'&&button_hit(187,236,x,y)))){
+    effect(BUTTON);credits_screen();return;
+   }
+  }
+  sleep_us(20000);
+ }
+}
+static int choice_at(const char *title,const char *const *rows,int n,int initial){
+ if(n<1||n>6)return -1;
+ int selected=clampi(initial,0,n-1),wheel=0,dirty=1;
  int pause_menu=!strcmp(title,"PAUSE");
  while(!quit_asked()){
   music_poll();
   if(dirty){
    dialog_panel();
-   ui_label(title,187,81,strlen(title)>22?1:2,0xf5d77e);
+   dlabel(title,187,87,242,2,0xf5d77e);
    for(int j=0;j<n;j++){
-    int y=top+j*25,active=j==selected;
-    if(active){rect(63,y,249,23,0x80418d,256);rect_frame(63,y,249,23,0xd1bf8d,256);}
-    ui_label(rows[j],187,y+6,strlen(rows[j])>19?1:2,active?0xffe3a0:0xe3ce9c);
+    DialogRect r=dialog_row(n,j);int active=j==selected;
+    if(active){
+     rect(r.x,r.y,r.w,r.h,0x674084,256);
+     rect_frame(r.x,r.y,r.w,r.h,0xc3b198,256);
+     rect(r.x+2,r.y+2,r.w-4,1,0xa475af,256);
+    }
+    int scale=dialog_text_scale(rows[j],r.w-12,2);
+    dlabel(rows[j],187,r.y+(r.h-7*scale)/2,r.w-12,scale,active?0xffe3a0:0xf5d77e);
    }
    present(fb);dirty=0;
   }
   int k,a,b,c;
   while(next_event(&k,&a,&b,&c)){
    int step=0;
-   if(k=='w'){step=wheel_menu_step(&wheel,a,menu_wheel_threshold);}
+   if(k=='w')step=wheel_menu_step(&wheel,a,menu_wheel_threshold);
    if(k=='k'&&a){
     if(b==K_RETURN)return -1;
     if(pause_menu&&music_menu_key(b))continue;
@@ -913,13 +972,17 @@ static int choice(const char *title,const char *const *rows,int n){
     if(b==K_PREV)step=-1;
     if(b==K_NEXT)step=1;
    }
-   if(k=='t'&&a=='d'&&b>=63&&b<312&&c>=top&&c<top+25*n&&(c-top)%25<23){effect(BUTTON);return (c-top)/25;}
+   if(k=='t'&&a=='d'){
+    int row=dialog_pick_row(n,b,c);
+    if(row>=0){effect(BUTTON);return row;}
+   }
    if(step){selected=(selected+step%n+n)%n;dirty=1;}
   }
   sleep_us(20000);
  }
  return -1;
 }
+static int choice(const char *title,const char *const *rows,int n){return choice_at(title,rows,n,0);}
 static int pick_stage(Zip *z){
  unsigned temple=stages[0].id/10,index=0;int wheel=0,dirty=1;
  while(!quit_asked()){
@@ -956,7 +1019,7 @@ static int pick_stage(Zip *z){
 /* 0 exits, 1 resumes/restarts adventure, 2 plays a single unlocked stage. */
 static void volume_options(void){
  static const char *const rows[]={"OFF","25 PERCENT","50 PERCENT","75 PERCENT","100 PERCENT","BACK"};
- int v=choice("VOLUME",rows,6);
+ int v=choice_at("VOLUME",rows,6,dialog_volume_index(master_volume));
  if(v>=0&&v<5){master_volume=(unsigned)v*25;settings_save();music_apply();}
 }
 static void audio_options(void){
@@ -967,8 +1030,8 @@ static void audio_options(void){
   int pick=choice("AUDIO SETTINGS",choices,4);
   if(pick<0||pick==3)return;
   if(pick==2){static const char *const back[]={"USE Q2 POD SETTINGS","BACK"};choice("BRIGHTNESS",back,2);continue;}
-  if(pick==0){static const char *const source[]={"AUTO","OFF","ON","BACK"};int v=choice("GAME MUSIC",source,4);if(v>=0&&v<3){music_source=(unsigned)v;music_paused=0;settings_save();music_apply();}continue;}
-  int v=choice("EFFECTS VOLUME",volumes,6);
+  if(pick==0){static const char *const source[]={"AUTO","OFF","ON","BACK"};int v=choice_at("GAME MUSIC",source,4,(int)music_source);if(v>=0&&v<3){music_source=(unsigned)v;music_paused=0;settings_save();music_apply();}continue;}
+  int v=choice_at("EFFECTS VOLUME",volumes,6,dialog_volume_index(sfx_volume));
   if(v>=0&&v<5){sfx_volume=values[v];settings_save();effect(BUTTON);}
  }
 }
@@ -986,20 +1049,20 @@ static void help_screen(void){
   if(dirty){
    dialog_panel();
    hud_blit(instructions_art,240,21,67,77,240,21,240);
-   ui_label(headings[page],187,102,1,0xffdd58);
+   dlabel(headings[page],187,104,236,1,0xffdd58);
    if(page==2&&power_ready){
     static const unsigned power_ids[]={ACCURACY,REVERSE,BOMB,SLOW};
     static const char *const descriptions[]={"ACCURACY: AIM AND FIRE FASTER","BACKWARDS: BALLS ROLL BACK","BOMB: BLAST NEARBY BALLS","SLOWDOWN: ALL BALLS SLOW"};
     for(int i=0;i<4;i++){
      hud_blit(power_art[1][power_ids[i]-1],17,17,71,119+i*25,17,17,17);
-     ui_label(descriptions[i],205,125+i*25,1,0xffdd58);
+     dlabel(descriptions[i],202,124+i*25,204,1,0xffdd58);
     }
-   }else for(int i=0;i<6;i++)ui_label(lines[page][i],187,120+i*17,1,0xe3ce9c);
+   }else for(int i=0;i<6;i++)dlabel(lines[page][i],187,119+i*17,240,2,0xf5d77e);
    char footer[32];snprintf(footer,sizeof footer,"PAGE %d / 4",page+1);
-   ui_label(footer,187,225,1,0xf5d77e);
-   ui_label("PREV",76,250,1,0xe3ce9c);
-   dialog_button(2,187,239,page==3);
-   if(page<3)dialog_button(1,287,239,1);
+   dlabel(footer,187,224,200,1,0xf5d77e);
+   if(page>0)dlabel("PREV",92,244,72,1,0xe3ce9c);
+   dialog_button(2,187,236,page==3);
+   if(page<3)dialog_button(1,274,236,1);
    present(fb);dirty=0;
   }
   int k,a,b,c;
@@ -1012,8 +1075,10 @@ static void help_screen(void){
     if(b==K_NEXT)step=1;
     if(b==K_CENTRE){if(page==3)return;step=1;}
    }
-   if(k=='t'&&a=='d'&&c>=239&&c<273&&b>=35&&b<340){
-    if(b<125)step=-1;else if(b>=246){if(page<3)step=1;}else if(b>=146&&b<229)return;
+   if(k=='t'&&a=='d'){
+    if(page>0&&button_hit(92,236,b,c))step=-1;
+    else if(button_hit(187,236,b,c))return;
+    else if(page<3&&button_hit(274,236,b,c))step=1;
    }
    if(step){page=clampi(page+step,0,3);dirty=1;effect(BUTTON);}
   }
@@ -1023,17 +1088,17 @@ static void help_screen(void){
 static void gameover_screen(unsigned score,unsigned best){
  dialog_panel();
  hud_blit(gameover_art,240,20,67,79,240,20,240);
- ui_label("FINAL SCORE",187,105,1,0xf5d77e);
- number(score,187-number_width(score)/2,120);
- ui_label("BEST SCORE",187,167,1,0xf5d77e);
- number(best,187-number_width(best)/2,182);
+ dlabel("FINAL SCORE",187,105,236,2,0xf5d77e);
+ number(score,187-number_width(score)/2,128);
+ dlabel("BEST SCORE",187,167,236,2,0xf5d77e);
+ number(best,187-number_width(best)/2,190);
  dialog_button(2,187,238,1);
  present(fb);
  while(!quit_asked()){
   int k,a,b,c;
   while(next_event(&k,&a,&b,&c)){
    if((k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))||
-      (k=='t'&&a=='d'&&b>=87&&b<288&&c>=238&&c<266)){effect(BUTTON);return;}
+      (k=='t'&&a=='d'&&button_hit(187,238,b,c))){effect(BUTTON);return;}
   }
   sleep_us(20000);
  }
