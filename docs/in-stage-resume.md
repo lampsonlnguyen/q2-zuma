@@ -1,0 +1,5 @@
+# In-stage resume
+
+The original manual describes Exit & Save as saving a game in progress, not restarting the level. The port now persists a separate versioned, checksummed native snapshot on Exit & Save and graceful termination. Play resumes the same stage, score, marble chains, positions, power-up durations, frog aim, loaded and next balls, current projectile and random generator state. The legacy stage checkpoint remains the fallback when an incompatible or damaged snapshot is encountered. Loss, stage completion and confirmed abandonment invalidate the adventure snapshot. Challenge mode does not overwrite it.
+
+The save format is specific to this native port, not a byte-compatible iPod save format. Temporary-file replacement protects against partial writes; there is no guarantee against sudden power loss. Audio playback position and transient cosmetic particles are not serialized. The host tests cover save file round-trip, invalid size, corrupted payload and trailing bytes; actual in-game save/resume must be tested on the Q2.

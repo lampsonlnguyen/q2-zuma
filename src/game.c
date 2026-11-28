@@ -7,6 +7,8 @@
 #include "music.h"
 #include "wheel.h"
 #include "splash.h"
+#include "resume.h"
+#include <unistd.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -420,6 +422,34 @@ static void draw_bursts(void){
 }
 /* Native HUD and checkpoint format; no proprietary artwork is embedded. */
 typedef struct {unsigned level,score,lives,best;} Progress;
+struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count;float head,dist[MAX_BALL],offset[MAX_BALL],power_life[MAX_BALL];unsigned spawned,combo,streak_bonus;float insert_delay;int pending_gap;};
+typedef struct {
+ unsigned level,start_score,lives,score,random_seed,clear_distance,destroyed_points,streak;
+ int tracks,zuma,gap_shot,loaded,next,shot,sc;
+ float slow,reverse,accuracy,jewel_wait,jewel_life,fire_age,stage_age,angle;
+ P jewel,projectile,vel;
+ struct Chain chains[2];
+} Resume;
+static int in_range(float x,float lo,float hi){return x>=lo&&x<=hi;}
+static int resume_valid(const Resume *r,unsigned level,unsigned start_score,unsigned lives){
+ if(r->level!=level||r->start_score!=start_score||r->lives!=lives||r->score<start_score||!r->random_seed||r->tracks!=tracks)return 0;
+ if(r->zuma<0||r->zuma>1||r->gap_shot<0||r->gap_shot>1||r->shot<0||r->shot>1||r->streak>10)return 0;
+ if(r->loaded<0||(unsigned)r->loaded>=stage_colors||r->next<0||(unsigned)r->next>=stage_colors||r->sc<0||(unsigned)r->sc>=stage_colors)return 0;
+ if(!in_range(r->slow,0,SLOW_SECONDS)||!in_range(r->reverse,0,REVERSE_SECONDS)||!in_range(r->accuracy,0,ACCURACY_SECONDS)
+  ||!in_range(r->jewel_wait,0,18)||!in_range(r->jewel_life,-1,6)||!in_range(r->fire_age,0,1)||!in_range(r->stage_age,0,1)||!in_range(r->angle,-PI,PI))return 0;
+ if(!in_range(r->jewel.x,-1000,1000)||!in_range(r->jewel.y,-1000,1000)||!in_range(r->projectile.x,-1000,1000)||!in_range(r->projectile.y,-1000,1000)
+  ||!in_range(r->vel.x,-400,400)||!in_range(r->vel.y,-400,400))return 0;
+ for(int t=0;t<tracks;t++){
+  const struct Chain *c=&r->chains[t];
+  if(c->count<0||c->count>MAX_BALL||!in_range(c->head,-8192,MAX_PATH+100)||!in_range(c->insert_delay,0,1)||c->pending_gap<0||c->pending_gap>1||c->combo>MAX_BALL)return 0;
+  for(int j=0;j<c->count;j++){
+   if(c->balls[j]>=stage_colors||c->power[j]>BOMB||!in_range(c->dist[j],-8192,MAX_PATH+100)||!in_range(c->offset[j],-8192,8192)||!in_range(c->power_life[j],-1,POWER_LIFETIME))return 0;
+  }
+ }
+ return 1;
+}
+static void resume_clear(void){unlink("zuma.resume");}
+
 static Progress progress_load(void){
  Progress p={0,0,3,0}; unsigned v[5];
  FILE *f=fopen("zuma.save","rb");
@@ -880,14 +910,14 @@ int game_main(void){
  unsigned score=progress.score;
  for(int level=(int)progress.level;(unsigned)level<LEVEL_COUNT&&!quit_asked();level++){
   unsigned start_score=score;
-  int retry=0;
+  int retry=0,finished=0,exit_save=0;
   progress.level=(unsigned)level;progress.score=score;if(mode==1)progress_save(progress);
   uint64_t load_start=now_us();
   if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
   logf_("Stage load: %u us",(unsigned)(now_us()-load_start));
   music_start((unsigned)level);ambience_start();effect(SFX_LAND);
   stage_colors=stages[level].colors;
-  struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count;float head,dist[MAX_BALL],offset[MAX_BALL],power_life[MAX_BALL];unsigned spawned,combo,streak_bonus;float insert_delay;int pending_gap;} chains[2]={0};
+  struct Chain chains[2]={0};
   int initial=(int)stages[level].initial;
   /* aSET field 3 is a candidate score goal, not yet verified on an iPod. */
   unsigned goal=stages[level].goal;
@@ -904,6 +934,16 @@ int game_main(void){
   float fire_age=1.0f,stage_age=0;
   int loaded=(int)random_color(),next=(int)random_color(),shot=0,sc=0,paused=0;
   float angle=0;P projectile={0,0},vel={0,0};
+  if(mode==1){
+   Resume saved;
+   if(resume_read("zuma.resume",&saved,sizeof saved)&&resume_valid(&saved,(unsigned)level,start_score,progress.lives)){
+    score=saved.score;seed=saved.random_seed;clear_distance=saved.clear_distance;destroyed_points=saved.destroyed_points;streak=saved.streak;
+    zuma=saved.zuma;gap_shot=saved.gap_shot;loaded=saved.loaded;next=saved.next;shot=saved.shot;sc=saved.sc;
+    slow=saved.slow;reverse=saved.reverse;accuracy=saved.accuracy;jewel_wait=saved.jewel_wait;jewel_life=saved.jewel_life;
+    fire_age=saved.fire_age;stage_age=saved.stage_age;angle=saved.angle;jewel=saved.jewel;projectile=saved.projectile;vel=saved.vel;
+    memcpy(chains,saved.chains,sizeof chains);logf_("Resumed saved stage %u",stages[level].id);
+   }else resume_clear();
+  }
   uint64_t last=now_us();
   unsigned frames=0,late_frames=0,max_frame=0;
   uint64_t stats_start=last;
@@ -928,16 +968,17 @@ int game_main(void){
     static const char *const pause_rows[]={"CONTINUE GAME","VOLUME","OPTIONS","ABANDON GAME","EXIT & SAVE"};
     for(;;){
      int pick=choice("PAUSE",pause_rows,5);
-     if(quit_asked()||pick==4){if(score>progress.best)progress.best=score;if(mode==1)progress_save(progress);release_effects();zip_close(z);return 0;}
+     if(quit_asked()||pick==4){exit_save=1;break;}
      if(pick==1){volume_options();continue;}
      if(pick==2){audio_options();continue;}
      if(pick==3){
       static const char *const confirm[]={"KEEP PLAYING","ABANDON GAME"};
       if(choice("ABANDON GAME?",confirm,2)!=1)continue;
-      music_stop();music_join();if(mode==1){if(score>progress.best)progress.best=score;progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);}goto title_again;
+      music_stop();music_join();if(mode==1){resume_clear();if(score>progress.best)progress.best=score;progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);}goto title_again;
      }
      break;
     }
+    if(exit_save)break;
     paused=0;if(music_channel>=0){if(music_volume)snd_set(music_channel,(int)(256*music_volume/100),0);else music_stop();}ambience_start();last=now_us();
    }
    angle=wrap_pi(angle);
@@ -1096,8 +1137,8 @@ int game_main(void){
     }
     if(shot&&(hit_track>=0||projectile.x<ORIGINAL_X||projectile.x>=ORIGINAL_X+ORIGINAL_W||projectile.y<ORIGINAL_Y||projectile.y>=ORIGINAL_Y+ORIGINAL_H)){shot=0;streak=0;}
     if(!zuma&&zuma_goal_met(destroyed_points,goal)){zuma=1;effect(CLEAR);logf_("Zuma goal reached: %u/%u",destroyed_points,goal);}
-    if(lost){music_stop();music_join();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);gameover_screen(score,challenge_best[level]);goto title_again;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);gameover_screen(score,progress.best);goto title_again;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
-    if(zuma&&done){unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;logf_("Provisional clear bonus: %u",bonus);music_stop();music_join();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);stage_complete_screen(score);goto title_again;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);stage_complete_screen(score);break;}
+    if(lost){finished=1;if(mode==1)resume_clear();music_stop();music_join();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);gameover_screen(score,challenge_best[level]);goto title_again;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);gameover_screen(score,progress.best);goto title_again;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
+    if(zuma&&done){finished=1;if(mode==1)resume_clear();unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;logf_("Provisional clear bonus: %u",bonus);music_stop();music_join();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);stage_complete_screen(score);goto title_again;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);stage_complete_screen(score);break;}
    }
    memcpy(fb,bg,sizeof bg);
    for(active_track=0;active_track<tracks;active_track++){
@@ -1136,6 +1177,22 @@ int game_main(void){
     frames=late_frames=max_frame=0;stats_start=frame_end;
    }
    if(work<25000u)sleep_us(25000u-work);
+  }
+  if(exit_save||quit_asked()){
+   if(!finished&&mode==1){
+    Resume saved={0};
+    saved.level=(unsigned)level;saved.start_score=start_score;saved.lives=progress.lives;saved.score=score;saved.random_seed=seed;
+    saved.clear_distance=clear_distance;saved.destroyed_points=destroyed_points;saved.streak=streak;saved.tracks=tracks;
+    saved.zuma=zuma;saved.gap_shot=gap_shot;saved.loaded=loaded;saved.next=next;saved.shot=shot;saved.sc=sc;
+    saved.slow=slow;saved.reverse=reverse;saved.accuracy=accuracy;saved.jewel_wait=jewel_wait;saved.jewel_life=jewel_life;
+    saved.fire_age=fire_age;saved.stage_age=stage_age;saved.angle=wrap_pi(angle);saved.jewel=jewel;saved.projectile=projectile;saved.vel=vel;
+    memcpy(saved.chains,chains,sizeof chains);
+    if(score>progress.best)progress.best=score;
+    progress_save(progress);
+    if(resume_valid(&saved,(unsigned)level,start_score,progress.lives)&&resume_write("zuma.resume","zuma.resume.tmp",&saved,sizeof saved))logf_("Saved stage %u",stages[level].id);
+    else logf_("Unable to save in-stage state; stage checkpoint retained");
+   }
+   release_effects();zip_close(z);return 0;
   }
   if(retry)level--;
  }
