@@ -23,3 +23,6 @@ int zuma_gap_before_hit(float gap_time,float hit_time){
 unsigned zuma_streak_bonus(unsigned streak){
  return streak>=5?(streak>10?10:streak)*10u:0;
 }
+
+/* Provisional unit: a destroyed marble contributes its base value only. */
+unsigned zuma_destroyed_points(unsigned balls){return balls*10u;}

@@ -24,5 +24,7 @@ int main(void){
  assert(zuma_streak_bonus(4)==0);
  assert(zuma_streak_bonus(5)==50);
  assert(zuma_streak_bonus(100)==100);
+ assert(zuma_destroyed_points(3)==30);
+ assert(zuma_destroyed_points(5)==50);
  return 0;
 }

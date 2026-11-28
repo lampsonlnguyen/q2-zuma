@@ -15,5 +15,13 @@ int main(void){
  assert(chain_hit_time(-50,21,100,0,20)<0);
  assert(chain_hit_time(-50,0,-100,0,20)<0);
  assert(chain_hit_time(-50,0,10,0,20)<0);
+ int lo,hi;
+ unsigned char colors[]={2,2,2,1,1,1,1};
+ float distances[]={180,160,140,100,80,60,20};
+ assert(chain_run(distances,colors,7,4,&lo,&hi)==3&&lo==3&&hi==5);
+ assert(chain_run(distances,colors,7,6,&lo,&hi)==1&&lo==6&&hi==6);
+ assert(chain_first_match(distances,colors,7,&lo,&hi)==3&&lo==0&&hi==2);
+ assert(!chain_run(distances,colors,7,7,&lo,&hi));
+ assert(!chain_first_match(distances,colors,2,&lo,&hi));
  return 0;
 }

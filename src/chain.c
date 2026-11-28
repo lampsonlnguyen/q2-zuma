@@ -31,3 +31,20 @@ float chain_hit_time(float dx,float dy,float vx,float vy,float r){
  float t=c/(-b+__builtin_sqrtf(disc));
  return t>=0&&t<=1?t:-1;
 }
+
+int chain_run(const float *d,const unsigned char *b,int n,int i,int *lo,int *hi){
+ *lo=0;*hi=-1;
+ if(i<0||i>=n)return 0;
+ int l=i,h=i;
+ while(l>0&&b[l-1]==b[i]&&d[l-1]-d[l]<=21.0f)l--;
+ while(h+1<n&&b[h+1]==b[i]&&d[h]-d[h+1]<=21.0f)h++;
+ *lo=l;*hi=h;return h-l+1;
+}
+int chain_first_match(const float *d,const unsigned char *b,int n,int *lo,int *hi){
+ for(int i=0;i<n;){
+  int len=chain_run(d,b,n,i,lo,hi);
+  if(len>=3)return len;
+  i=*hi+1;
+ }
+ *lo=0;*hi=-1;return 0;
+}
