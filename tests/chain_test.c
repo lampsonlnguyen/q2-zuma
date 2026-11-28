@@ -39,9 +39,9 @@ int main(void){
  assert(marked[0]&&marked[1]&&!marked[2]&&!marked[3]&&marked[4]);
  assert(chain_mark_blast(points,visible,marked,5,(ChainPoint){0,0},50)==0);
  assert(chain_mark_blast(points,visible,marked,5,(ChainPoint){0,0},0)==0);
- ChainPoint other[]={{5,5},{100,100}};
+ ChainPoint other_track[]={{5,5},{100,100}};
  unsigned char ov[]={1,1},om[]={0,0};
- assert(chain_mark_blast(other,ov,om,2,(ChainPoint){0,0},50)==1);
+ assert(chain_mark_blast(other_track,ov,om,2,(ChainPoint){0,0},50)==1);
  assert(om[0]&&!om[1]);
  return 0;
 }
