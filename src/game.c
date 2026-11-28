@@ -410,7 +410,8 @@ static void number_alpha(unsigned n,int x,int y,int opacity){
  while(k){const Digit *g=&digits[d[--k]];int w=(int)(g->w+2)/3;for(int yy=0;yy<12;yy++)for(int xx=0;xx<w;xx++){
  uint32_t v=g->px[(yy*3)*g->w+xx*g->w/w];unsigned alpha=v>>24;
  if(alpha)pixel(x+xx,y+yy,v,(alpha+(alpha==255))*opacity/256);
- }x+=w+1;}
+ }
+ x+=w+1;}
 }
 static void number(unsigned n,int x,int y){number_alpha(n,x,y,256);}
 typedef struct {P p;unsigned points;float age;} ScorePop;
