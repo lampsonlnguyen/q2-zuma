@@ -533,7 +533,7 @@ static MenuArt menu_art[6];
 static uint32_t stage_letters[5][19*40];
 static const int stage_letter_width[]={18,13,19,18,15};
 static int stage_letters_ready;
-static uint32_t title_bg[VIEW_W*VIEW_H],dialog_bg[VIEW_W*VIEW_H],original_buttons[3][83*24],original_buttons_idle[3][83*24],instructions_art[240*21],gameover_art[240*20],scores_art[240*21],complete_art[240*40];
+static uint32_t title_bg[VIEW_W*VIEW_H],dialog_bg[VIEW_W*VIEW_H],original_buttons[3][83*24],original_buttons_idle[3][83*24],instructions_art[240*21],dialog_crest[76*68],gameover_art[240*20],scores_art[240*21],complete_art[240*40];
 enum {TITLE_X=ORIGINAL_X,TITLE_Y=ORIGINAL_Y,TITLE_W=ORIGINAL_W,TITLE_H=ORIGINAL_H};
 static const int menu_rows[]={23,58,87,114,143,176};
 static int menu_x(int x){return TITLE_X+x*TITLE_W/320;}
@@ -549,7 +549,7 @@ static int menu_load(Zip *z){
   menu_art[i].h=heights[i];
   ok=menu_exact(bank,437+2*i,menu_art[i].plate,120,heights[i])&&menu_exact(bank,436+2*i,menu_art[i].label,120,heights[i]);
  }
- ok=ok&&ro_get(p,n,"aBST",1,&bank)&&menu_exact(bank,453,original_buttons[0],83,24)&&menu_exact(bank,451,original_buttons[1],83,24)&&menu_exact(bank,465,original_buttons[2],83,24)&&menu_exact(bank,452,original_buttons_idle[0],83,24)&&menu_exact(bank,450,original_buttons_idle[1],83,24)&&menu_exact(bank,464,original_buttons_idle[2],83,24)&&menu_exact(bank,456,instructions_art,240,21)&&menu_exact(bank,457,gameover_art,240,20)&&menu_exact(bank,454,scores_art,240,21)&&menu_exact(bank,505,complete_art,240,40);
+ ok=ok&&ro_get(p,n,"aBST",1,&bank)&&menu_exact(bank,453,original_buttons[0],83,24)&&menu_exact(bank,451,original_buttons[1],83,24)&&menu_exact(bank,465,original_buttons[2],83,24)&&menu_exact(bank,452,original_buttons_idle[0],83,24)&&menu_exact(bank,450,original_buttons_idle[1],83,24)&&menu_exact(bank,464,original_buttons_idle[2],83,24)&&menu_exact(bank,456,instructions_art,240,21)&&menu_exact(bank,417,dialog_crest,76,68)&&menu_exact(bank,457,gameover_art,240,20)&&menu_exact(bank,454,scores_art,240,21)&&menu_exact(bank,505,complete_art,240,40);
  stage_letters_ready=ok;
  for(unsigned i=0;i<5&&stage_letters_ready;i++)
   stage_letters_ready=menu_exact(bank,500+i,stage_letters[i],(unsigned)stage_letter_width[i],40);
@@ -658,6 +658,8 @@ static void dialog_panel(void){
  rect_frame(43,47,289,226,0xc9c2a0,256);
  rect(53,57,269,206,0x4c5944,256);
  rect_frame(53,57,269,206,0xa9a68a,256);
+ /* Original localized stone idol; placement follows the manual's crest. */
+ hud_blit(dialog_crest,76,68,159,29,56,50,56);
 }
 static void dialog_button(int id,int cx,int y,int selected){
  hud_blit(selected?original_buttons[id]:original_buttons_idle[id],83,24,cx-41,y,83,24,83);
@@ -665,14 +667,14 @@ static void dialog_button(int id,int cx,int y,int selected){
 
 static int choice(const char *title,const char *const *rows,int n){
  int selected=0,wheel=0,dirty=1;
- int top=84+(6-n)*15;
+ int top=104+(6-n)*11;
  while(!quit_asked()){
   if(dirty){
    dialog_panel();
-   ui_label(title,187,55,strlen(title)>22?1:2,0xf5d77e);
+   ui_label(title,187,81,strlen(title)>22?1:2,0xf5d77e);
    for(int j=0;j<n;j++){
-    int y=top+j*30,active=j==selected;
-    if(active){rect(63,y,249,26,0x80418d,256);rect_frame(63,y,249,26,0xd1bf8d,256);}
+    int y=top+j*25,active=j==selected;
+    if(active){rect(63,y,249,23,0x80418d,256);rect_frame(63,y,249,23,0xd1bf8d,256);}
     ui_label(rows[j],187,y+6,strlen(rows[j])>19?1:2,active?0xffe3a0:0xe3ce9c);
    }
    present(fb);dirty=0;
@@ -687,7 +689,7 @@ static int choice(const char *title,const char *const *rows,int n){
     if(b==K_PREV)step=-1;
     if(b==K_NEXT)step=1;
    }
-   if(k=='t'&&a=='d'&&b>=63&&b<312&&c>=top&&c<top+30*n&&(c-top)%30<26){effect(BUTTON);return (c-top)/30;}
+   if(k=='t'&&a=='d'&&b>=63&&b<312&&c>=top&&c<top+25*n&&(c-top)%25<23){effect(BUTTON);return (c-top)/25;}
    if(step){selected=(selected+step%n+n)%n;dirty=1;}
   }
   sleep_us(20000);
@@ -753,15 +755,22 @@ static void help_screen(void){
   {"MATCH THREE OR MORE","OF THE SAME COLOUR","STOP THE MARBLES","REACHING THE SKULL","FILL THE ZUMA METER","THEN CLEAR THE TRACK"},
   {"WHEEL TO AIM","CENTRE TO SHOOT","PREVIOUS / NEXT TO SWAP","TOUCH TO AIM","RETURN OR PLAY TO PAUSE",""},
   {"SLOW: SLOWS THE CHAIN","REVERSE: MOVES IT BACK","ACCURACY: AIMING GUIDE","BOMB: CLEARS NEARBY BALLS","",""},
-  {"MATCHES EARN POINTS","CHAIN REACTIONS ADD MORE","CONSECUTIVE MATCHES BONUS","SHOOT THROUGH GAPS","HIT COLLECTIBLES",""}
+  {"MATCHES EARN POINTS","CHAIN REACTIONS ADD MORE","FIVE SUCCESSFUL SHOTS","SHOOT THROUGH GAPS","HIT GOLDEN COINS",""}
  };
  int page=0,wheel=0,dirty=1;
  while(!quit_asked()){
   if(dirty){
    dialog_panel();
-   hud_blit(instructions_art,240,21,67,57,240,21,240);
-   ui_label(headings[page],187,82,1,0xffdd58);
-   for(int i=0;i<6;i++)ui_label(lines[page][i],187,102+i*20,1,0xe3ce9c);
+   hud_blit(instructions_art,240,21,67,77,240,21,240);
+   ui_label(headings[page],187,102,1,0xffdd58);
+   if(page==2&&power_ready){
+    static const unsigned power_ids[]={ACCURACY,REVERSE,BOMB,SLOW};
+    static const char *const descriptions[]={"AIM AND FIRE FASTER","BALLS ROLL BACKWARDS","BLAST NEARBY BALLS","SLOW ALL BALLS"};
+    for(int i=0;i<4;i++){
+     hud_blit(power_art[3][power_ids[i]-1],17,17,71,119+i*25,17,17,17);
+     ui_label(descriptions[i],202,125+i*25,1,0xffdd58);
+    }
+   }else for(int i=0;i<6;i++)ui_label(lines[page][i],187,120+i*17,1,0xe3ce9c);
    char footer[32];snprintf(footer,sizeof footer,"PAGE %d / 4",page+1);
    ui_label(footer,187,225,1,0xf5d77e);
    ui_label("PREV",76,250,1,0xe3ce9c);
@@ -789,7 +798,7 @@ static void help_screen(void){
 }
 static void gameover_screen(unsigned score,unsigned best){
  dialog_panel();
- hud_blit(gameover_art,240,20,67,66,240,20,240);
+ hud_blit(gameover_art,240,20,67,79,240,20,240);
  ui_label("FINAL SCORE",187,105,1,0xf5d77e);
  number(score,164,120);
  ui_label("BEST SCORE",187,167,1,0xf5d77e);
@@ -889,7 +898,7 @@ int game_main(void){
    for(int i=0;i<initial;i++){unsigned color=random_color();if(i>=2&&color==chains[t].balls[i-1]&&color==chains[t].balls[i-2])color=(color+1)%stage_colors;chains[t].balls[i]=(unsigned char)color;chains[t].dist[i]=chains[t].head-i*20;}
   }
   float slow=0,reverse=0,accuracy=0;
-  unsigned clear_distance=0;
+  unsigned clear_distance=0,destroyed_points=0;
   unsigned streak=0;int gap_shot=0;float jewel_wait=12,jewel_life=0;P jewel={0,0};
   memset(bursts,0,sizeof bursts);memset(pops,0,sizeof pops);
   float fire_age=1.0f,stage_age=0;
@@ -909,7 +918,7 @@ int game_main(void){
      if(paused)break;
      if(b==K_PLAY){paused=1;break;}
      if(b==K_PREV||b==K_NEXT){int t=loaded;loaded=next;next=t;effect(SWAP);}
-     if(b==K_CENTRE){if(paused)paused=0;else if(!shot){shot=1;gap_shot=0;fire_age=0;projectile=frog;vel=(P){fcos(angle)*260,fsin(angle)*260};sc=loaded;loaded=next;next=(int)random_color();effect(FIRE);}}
+     if(b==K_CENTRE){if(paused)paused=0;else if(!shot){shot=1;gap_shot=0;fire_age=0;projectile=frog;float shot_speed=zuma_shot_speed(accuracy>0);vel=(P){fcos(angle)*shot_speed,fsin(angle)*shot_speed};sc=loaded;loaded=next;next=(int)random_color();effect(FIRE);}}
     }
     if(k=='t'&&a=='d')angle=fatan2(c-frog.y,b-frog.x);
    }
@@ -950,7 +959,7 @@ int game_main(void){
     if(jewel_wait<=0){jewel_wait=18;if(!zuma&&bonus_site_count){random_color();jewel=bonus_sites[seed%bonus_site_count];jewel_life=6;effect(SFX_JEWEL);}}
     
     int lost=0,done=1,hit_track=-1,hit_index=-1;
-    float hit_time=2;
+    float hit_time=2,gap_time=2;
     for(active_track=0;active_track<tracks;active_track++){
     struct Chain *chain=&chains[active_track];
     unsigned char *balls=chain->balls,*power=chain->power;
@@ -981,11 +990,17 @@ int game_main(void){
     if(count&&head>=pn[active_track]){lost=1;break;}
     if(shot){
      float vx=projectile.x-previous.x,vy=projectile.y-previous.y;
-     float length=vx*vx+vy*vy;
-     for(int i=1;i<count;i++)if(dist[i-1]-dist[i]>45){P mid=pos((dist[i-1]+dist[i])*0.5f);float dx=mid.x-previous.x,dy=mid.y-previous.y;float u=length>0?clampf((dx*vx+dy*vy)/length,0,1):0;dx-=u*vx;dy-=u*vy;if(dx*dx+dy*dy<64)gap_shot=1;}
+     for(int i=1;i<count;i++){
+      float front=dist[i-1]+chain->offset[i-1],back=dist[i]+chain->offset[i];
+      float middle=(front+back)*0.5f;
+      if(front-back<=45||back<0||covered(front)||covered(back)||covered(middle))continue;
+      P mid=pos(middle);
+      float contact=chain_hit_time(previous.x-mid.x,previous.y-mid.y,vx,vy,8);
+      if(contact>=0&&contact<gap_time)gap_time=contact;
+     }
      for(int i=0;i<count;i++){
       if(dist[i]<0||covered(dist[i]+chain->offset[i]))continue;
-      P p=pos(dist[i]);float dx=previous.x-p.x,dy=previous.y-p.y;
+      P p=pos(dist[i]+chain->offset[i]);float dx=previous.x-p.x,dy=previous.y-p.y;
       /* Cheap swept AABB rejection before quadratic intersection. */
       if(dx>20+fabs_(vx)||dx< -20-fabs_(vx)||dy>20+fabs_(vy)||dy< -20-fabs_(vy))continue;
       float along=chain_hit_time(dx,dy,vx,vy,20);
@@ -993,6 +1008,7 @@ int game_main(void){
      }
     }
     }
+    if(!lost&&shot&&zuma_gap_before_hit(gap_time,hit_time))gap_shot=1;
     /* Collect only along the unobstructed portion of the shot. */
     if(!lost&&shot&&jewel_life>0){
      float vx=projectile.x-previous.x,vy=projectile.y-previous.y;
@@ -1028,7 +1044,7 @@ int game_main(void){
      while(lo&&balls[lo-1]==sc&&dist[lo-1]-dist[lo]<=21)lo--;
      while(hi+1<count&&balls[hi+1]==sc&&dist[hi]-dist[hi+1]<=21)hi++;
      /* Provisional streak bonus: consecutive successful direct shots only. */
-     if(hi-lo>=2){if(streak<10)streak++;chain->streak_bonus=streak>=5?10u*streak:0;}else{streak=0;chain->streak_bonus=0;}
+     if(hi-lo>=2){if(streak<10)streak++;chain->streak_bonus=zuma_streak_bonus(streak);}else{streak=0;chain->streak_bonus=0;}
     }
     /* Reconnection can trigger a new match only once the gap is closed. */
     if(hi-lo<2){
@@ -1057,6 +1073,9 @@ int game_main(void){
        int n=hi-lo+1;
        if(combo>1)effect(SFX_CHAIN);
        unsigned points=zuma_match_points((unsigned)n,combo++,chain->pending_gap)+chain->streak_bonus;
+       /* The original manual ties the progress meter to destroying marbles.
+        * Keep match points separate from collectible and completion awards. */
+       destroyed_points+=points;
        chain->streak_bonus=0;
        if(chain->pending_gap){effect(SFX_GAP);chain->pending_gap=0;}
        score_pop(pos(dist[(lo+hi)/2]),points);score+=points;
@@ -1076,7 +1095,7 @@ int game_main(void){
     if(count)done=0;
     }
     if(shot&&(hit_track>=0||projectile.x<ORIGINAL_X||projectile.x>=ORIGINAL_X+ORIGINAL_W||projectile.y<ORIGINAL_Y||projectile.y>=ORIGINAL_Y+ORIGINAL_H)){shot=0;streak=0;}
-    if(!zuma&&zuma_goal_met(score-start_score,goal)){zuma=1;effect(CLEAR);logf_("Zuma goal reached: %u/%u",score-start_score,goal);}
+    if(!zuma&&zuma_goal_met(destroyed_points,goal)){zuma=1;effect(CLEAR);logf_("Zuma goal reached: %u/%u",destroyed_points,goal);}
     if(lost){music_stop();music_join();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);gameover_screen(score,challenge_best[level]);goto title_again;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);gameover_screen(score,progress.best);goto title_again;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
     if(zuma&&done){unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;logf_("Provisional clear bonus: %u",bonus);music_stop();music_join();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);stage_complete_screen(score);goto title_again;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);stage_complete_screen(score);break;}
    }
@@ -1103,7 +1122,7 @@ int game_main(void){
    if(jewel_life>0)hud_blit(life_art,15,13,(int)jewel.x-8,(int)jewel.y-7,16,14,16);
    draw_bursts();score_draw();
    if(shot)marble((int)projectile.x,(int)projectile.y,sc);
-   hud(score,(unsigned)level,progress.lives,score-start_score,goal);
+   hud(score,(unsigned)level,progress.lives,destroyed_points,goal);
    if(stage_age<0.45f)darken((int)(220*(1-stage_age/0.45f)));
    if(paused)darken(120);
    present(fb);

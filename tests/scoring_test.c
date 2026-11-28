@@ -15,5 +15,14 @@ int main(void){
  assert(zuma_clear_bonus(0)==0);
  assert(zuma_clear_bonus(100)==50);
  assert(zuma_clear_bonus(9000)==4090);
+ assert(zuma_shot_speed(0)==260.0f);
+ assert(zuma_shot_speed(1)>zuma_shot_speed(0));
+ assert(zuma_gap_before_hit(0.25f,0.5f));
+ assert(!zuma_gap_before_hit(0.75f,0.5f));
+ assert(!zuma_gap_before_hit(-1.0f,2.0f));
+ assert(!zuma_gap_before_hit(0.5f,0.5f));
+ assert(zuma_streak_bonus(4)==0);
+ assert(zuma_streak_bonus(5)==50);
+ assert(zuma_streak_bonus(100)==100);
  return 0;
 }

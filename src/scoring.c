@@ -13,3 +13,13 @@ unsigned zuma_meter_width(unsigned earned,unsigned goal,unsigned width){
 
 /* Provisional distance-based completion reward, capped for malformed input. */
 unsigned zuma_clear_bonus(unsigned distance){return (distance>8192?8192:distance)/20*10;}
+
+/* The original manual specifies the effects, not their numeric constants.
+ * These provisional values are isolated for comparison against iPod footage. */
+float zuma_shot_speed(int accuracy){return accuracy?390.0f:260.0f;}
+int zuma_gap_before_hit(float gap_time,float hit_time){
+ return gap_time>=0.0f&&gap_time<=1.0f&&gap_time<hit_time;
+}
+unsigned zuma_streak_bonus(unsigned streak){
+ return streak>=5?(streak>10?10:streak)*10u:0;
+}
