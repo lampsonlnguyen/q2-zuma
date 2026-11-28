@@ -609,6 +609,70 @@ static void audio_options(void){
   if(v>=0&&v<5){if(pick==2)music_volume=values[v];else if(pick==1)ambience_volume=values[v];else sfx_volume=values[v];settings_save();effect(BUTTON);}
  }
 }
+/* Native help pages use the same stone-and-gold visual language as the title. */
+static void help_screen(void){
+ static const char *const headings[]={"HOW TO PLAY","CONTROLS","POWER UPS","SCORING"};
+ static const char *const lines[][6]={
+  {"MATCH THREE OR MORE","OF THE SAME COLOUR","STOP THE MARBLES","REACHING THE SKULL","FILL THE ZUMA METER","THEN CLEAR THE TRACK"},
+  {"WHEEL TO AIM","CENTRE TO SHOOT","PREVIOUS / NEXT TO SWAP","TOUCH TO AIM","RETURN OR PLAY TO PAUSE",""},
+  {"SLOW: SLOWS THE CHAIN","REVERSE: MOVES IT BACK","ACCURACY: AIMING GUIDE","BOMB: CLEARS NEARBY BALLS","",""},
+  {"MATCHES EARN POINTS","CHAIN REACTIONS ADD MORE","CONSECUTIVE MATCHES BONUS","SHOOT THROUGH GAPS","HIT COLLECTIBLES",""}
+ };
+ int page=0,wheel=0,dirty=1;
+ while(!quit_asked()){
+  if(dirty){
+   memcpy(fb,title_bg,sizeof title_bg);darken(155);
+   rect(35,42,305,236,0x1f302b,245);
+   rect_frame(35,42,305,236,0xa98b48,256);
+   ui_label(headings[page],187,55,2,0xf5d77e);
+   for(int i=0;i<6;i++)ui_label(lines[page][i],187,89+i*23,1,0xe3ce9c);
+   char footer[32];snprintf(footer,sizeof footer,"PAGE %d / 4",page+1);
+   ui_label(footer,187,237,1,0xf5d77e);
+   ui_label("PREV",76,258,1,0xe3ce9c);
+   ui_label("BACK",187,258,1,0xe3ce9c);
+   ui_label("NEXT",298,258,1,0xe3ce9c);
+   present(fb);dirty=0;
+  }
+  int k,a,b,c;
+  while(next_event(&k,&a,&b,&c)){
+   int step=0;
+   if(k=='w'){wheel-=a;step=wheel/12;wheel%=12;}
+   if(k=='k'&&a){
+    if(b==K_RETURN)return;
+    if(b==K_PREV)step=-1;
+    if(b==K_NEXT)step=1;
+    if(b==K_CENTRE){if(page==3)return;step=1;}
+   }
+   if(k=='t'&&a=='d'&&c>=245&&c<278&&b>=35&&b<340){
+    if(b<125)step=-1;else if(b>=250)step=1;else return;
+   }
+   if(step){page=clampi(page+step,0,3);dirty=1;effect(BUTTON);}
+  }
+  sleep_us(20000);
+ }
+}
+static void gameover_screen(unsigned score,unsigned best){
+ memcpy(fb,title_bg,sizeof title_bg);darken(155);
+ rect(47,42,281,236,0x1f302b,245);
+ rect_frame(47,42,281,236,0xa98b48,256);
+ hud_blit(gameover_art,240,20,67,66,240,20,240);
+ ui_label("FINAL SCORE",187,105,1,0xf5d77e);
+ number(score,164,120);
+ ui_label("BEST SCORE",187,167,1,0xf5d77e);
+ number(best,164,182);
+ rect(87,238,201,28,0x65415c,256);
+ rect_frame(87,238,201,28,0xe7bf68,256);
+ ui_label("BACK TO TITLE",187,247,1,0xffe3a0);
+ present(fb);
+ while(!quit_asked()){
+  int k,a,b,c;
+  while(next_event(&k,&a,&b,&c)){
+   if((k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))||
+      (k=='t'&&a=='d'&&b>=87&&b<288&&c>=238&&c<266)){effect(BUTTON);return;}
+  }
+  sleep_us(20000);
+ }
+}
 static int title_screen(Zip *z,Progress *p){
  static const unsigned ids[]={0,1,2,3,4,5};
  static const char *const modes[]={"CONTINUE ADVENTURE","NEW ADVENTURE","CHALLENGE","AUDIO SETTINGS","BACK"};
@@ -629,8 +693,8 @@ static int title_screen(Zip *z,Progress *p){
    }
   }
   if(pick==1)audio_options();
-  if(pick==2){static const char *const opts[]={"AUDIO SETTINGS","CONTROLS","BACK"};int opt=choice("OPTIONS",opts,3);if(opt==0)audio_options();if(opt==1){message("CONTROLS","Wheel aims. Centre fires. Previous/Next swaps. Return pauses.");wait_key();}}
-  if(pick==3){message("INSTRUCTIONS","Wheel aims. Centre fires. Previous/Next swaps. Return pauses. Match three marbles of the same colour.");wait_key();}
+  if(pick==2){static const char *const opts[]={"AUDIO SETTINGS","CONTROLS","BACK"};int opt=choice("OPTIONS",opts,3);if(opt==0)audio_options();if(opt==1)help_screen();}
+  if(pick==3)help_screen();
   if(pick==4)summary_screen(scores_art,21,p->best);
  }
 }
@@ -647,6 +711,8 @@ int game_main(void){
  if(!menu_load(z)){message("ZUMA","Original menu resources unavailable. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
  Progress progress=progress_load();
  unlock_load(progress.level);
+ title_again:;
+ progress=progress_load();
  int mode=title_screen(z,&progress);
  if(!mode){release_effects();zip_close(z);return 0;}
  unsigned score=progress.score;
@@ -833,8 +899,8 @@ int game_main(void){
     }
     if(shot&&(hit_track>=0||projectile.x<4||projectile.x>=371||projectile.y<43||projectile.y>=308)){shot=0;streak=0;}
     if(!zuma&&zuma_goal_met(score-start_score,goal)){zuma=1;effect(CLEAR);logf_("Zuma goal reached: %u/%u",score-start_score,goal);}
-    if(lost){music_stop();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);summary_screen(gameover_art,20,score);release_effects();zip_close(z);return 0;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);summary_screen(gameover_art,20,score);release_effects();zip_close(z);return 0;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
-    if(zuma&&done){music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);summary_screen(complete_art,40,score);release_effects();zip_close(z);return 0;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
+    if(lost){music_stop();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);gameover_screen(score,challenge_best[level]);goto title_again;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);gameover_screen(score,progress.best);goto title_again;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
+    if(zuma&&done){music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);summary_screen(complete_art,40,score);goto title_again;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
    }
    memcpy(fb,bg,sizeof bg);
    for(active_track=0;active_track<tracks;active_track++){
@@ -876,5 +942,6 @@ int game_main(void){
   }
   if(retry)level--;
  }
+ if(!quit_asked())goto title_again;
  release_effects();zip_close(z);return 0;
 }
