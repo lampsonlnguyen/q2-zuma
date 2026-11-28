@@ -1,4 +1,4 @@
-# Zuma for Q2 Pod — 1.2.0-beta.3
+# Zuma for Q2 Pod — 1.2.0-beta.4
 
 Native C recreation following Carbon-66/Q2-ChallengerDeep (MIT). Uses your own original IPG at runtime; no original game assets are distributed.
 
@@ -6,7 +6,9 @@ Experimental beta: expanded adventure catalog, dual tracks, challenge mode, save
 
 Build on Ubuntu/WSL: install clang, lld, gcc, make, python3 and zip, then run `make check && make`. Extract the release ZIP to the SD root and place your own `Zuma 1.0.ipg` inside `.zuma`. Open Library > Games > Zuma. For optional music, install ffmpeg and run `python3 tools/prepare_music.py "dist/.zuma/Zuma 1.0.ipg" dist/.zuma` before copying the folder.
 
-Beta feedback: include zuma.log, firmware version and reproduction steps.
+Beta 4 includes reconstructed temple transitions and victory credits, revised scoring and extra lives, bomb effects, proportional dialogs, rendering caches, same-map reuse, frame timing diagnostics, and the restored original custom icon set. Physical Q2 testing is pending.
+
+Beta feedback: include `zuma.log`, firmware version, stage number, music setting and reproduction steps. See `docs/f17-performance.md` for interpreting frame timing. Back up existing save files before upgrading.
 
 ### Q2 Pod shortcut icon
 

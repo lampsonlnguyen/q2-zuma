@@ -12,10 +12,10 @@ jobs:
           name: q2-zuma
           path: dist/q2-zuma.zip
       - name: Publish beta after successful build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/beta/1.2.0-beta.3'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/beta/1.2.0-beta.4'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view 1.2.0-beta.3 >/dev/null 2>&1 || gh release create 1.2.0-beta.3 dist/q2-zuma.zip --target "$GITHUB_SHA" --prerelease --title "Zuma 1.2.0 Beta 3" --notes "Includes M16-M19 development updates: chain physics and scoring, power-up timing, original sprite improvements, Help and Game Over screens, return to title after Challenge, on-device IPG music decoding and background worker, performance diagnostics, and Q2 Pod menu wheel sensitivity. Requires your own Zuma 1.0.ipg. Exact gameplay fidelity, all-map validation and physical Q2 performance remain unverified."
+          gh release view 1.2.0-beta.4 >/dev/null 2>&1 || gh release create 1.2.0-beta.4 dist/q2-zuma.zip --target "$GITHUB_SHA" --prerelease --title "Zuma 1.2.0 Beta 4" --notes-file docs/beta.4-release.md
     permissions:
       contents: write
