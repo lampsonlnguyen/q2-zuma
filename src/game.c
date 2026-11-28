@@ -381,7 +381,7 @@ static void load_special(Zip *z){
  static const unsigned base[]={100,125,200,150,175,225};
  power_ready=p&&ro_get(p,n,"aBST",9,&bank);
  for(int c=0;c<6&&power_ready;c++)for(int i=0;i<4;i++)
-  if(!ro_sprite(bank,base[c]+10+i,power_art[c][i],17*17,&w,&h)||w!=17||h!=17){power_ready=0;break;}
+  if(!ro_sprite(bank,base[c]+10+(i==0?3:i==1?1:i==2?0:2),power_art[c][i],17*17,&w,&h)||w!=17||h!=17){power_ready=0;break;}
  burst_ready=p&&ro_get(p,n,"aBST",10,&bank);
  for(int i=0;i<13&&burst_ready;i++)
   if(!ro_sprite(bank,332+i,burst_art[i],38*38,&w,&h)||w!=38||h!=38)burst_ready=0;
@@ -496,7 +496,7 @@ static void hud(unsigned score,unsigned level,unsigned lives,unsigned earned,uns
 /* Original menu button art: bank 2 contains separate labels and stone plates. */
 typedef struct {uint32_t plate[120*46],label[120*46];unsigned h;} MenuArt;
 static MenuArt menu_art[6];
-static uint32_t title_bg[VIEW_W*VIEW_H],gameover_art[240*20],scores_art[240*21],complete_art[240*40];
+static uint32_t title_bg[VIEW_W*VIEW_H],dialog_bg[VIEW_W*VIEW_H],original_buttons[3][83*24],instructions_art[240*21],gameover_art[240*20],scores_art[240*21],complete_art[240*40];
 enum {TITLE_X=11,TITLE_Y=28,TITLE_W=352,TITLE_H=264};
 static const int menu_rows[]={23,58,87,114,143,176};
 static int menu_x(int x){return TITLE_X+x*TITLE_W/320;}
@@ -512,12 +512,17 @@ static int menu_load(Zip *z){
   menu_art[i].h=heights[i];
   ok=menu_exact(bank,437+2*i,menu_art[i].plate,120,heights[i])&&menu_exact(bank,436+2*i,menu_art[i].label,120,heights[i]);
  }
- ok=ok&&ro_get(p,n,"aBST",1,&bank)&&menu_exact(bank,457,gameover_art,240,20)&&menu_exact(bank,454,scores_art,240,21)&&menu_exact(bank,505,complete_art,240,40);
+ ok=ok&&ro_get(p,n,"aBST",1,&bank)&&menu_exact(bank,453,original_buttons[0],83,24)&&menu_exact(bank,451,original_buttons[1],83,24)&&menu_exact(bank,465,original_buttons[2],83,24)&&menu_exact(bank,456,instructions_art,240,21)&&menu_exact(bank,457,gameover_art,240,20)&&menu_exact(bank,454,scores_art,240,21)&&menu_exact(bank,505,complete_art,240,40);
  free(p);p=zip_read(z,"zuma_title.ro",&n);
  ok=ok&&p&&ro_get(p,n,"aPLN",1,&r)&&r.size==532+320*240*2;
  if(ok)for(int y=0;y<TITLE_H;y++)for(int x=0;x<TITLE_W;x++){
   const uint8_t *s=r.data+532+2*((y*240/TITLE_H)*320+x*320/TITLE_W);unsigned v=((unsigned)s[0]<<8)|s[1];
   title_bg[(y+TITLE_Y)*VIEW_W+x+TITLE_X]=(((v>>12)&15)*17<<16)|(((v>>8)&15)*17<<8)|(((v>>4)&15)*17);
+ }
+ ok=ok&&ro_get(p,n,"aPLN",2,&r)&&r.size==532+320*240*2;
+ if(ok)for(int y=0;y<TITLE_H;y++)for(int x=0;x<TITLE_W;x++){
+  const uint8_t *s=r.data+532+2*((y*240/TITLE_H)*320+x*320/TITLE_W);unsigned v=((unsigned)s[0]<<8)|s[1];
+  dialog_bg[(y+TITLE_Y)*VIEW_W+x+TITLE_X]=(((v>>12)&15)*17<<16)|(((v>>8)&15)*17<<8)|(((v>>4)&15)*17);
  }
  free(p);logf_("Original menu artwork: %s",ok?"loaded":"unavailable");return ok;
 }
@@ -564,25 +569,34 @@ static int menu_choose(const unsigned *ids,int n,int title){
 }
 static void wait_key(void);
 static void summary_screen(const uint32_t *art,int h,unsigned score){
- memcpy(fb,title_bg,sizeof title_bg);darken(160);
+ memcpy(fb,dialog_bg,sizeof dialog_bg);darken(120);
  hud_blit(art,240,h,67,100,240,h,240);
- number(score,164,160);ui_label("CENTRE OR RETURN",187,240,1,0xf5d77e);present(fb);wait_key();
+ number(score,164,160);hud_blit(original_buttons[2],83,24,146,238,83,24,83);present(fb);wait_key();
 }
-/* Shared stone-and-gold themed menus for modes, confirmation and audio. */
+/* The original manual depicts a stone-framed green dialog with yellow text
+ * and purple selected buttons. Exact original layout code is unavailable.
+ * Use original secondary background and button resources instead of title art. */
+static void dialog_panel(void){
+ memcpy(fb,dialog_bg,sizeof dialog_bg);darken(95);
+ rect(43,47,289,226,0x7e7960,256);
+ rect_frame(43,47,289,226,0xc9c2a0,256);
+ rect(53,57,269,206,0x4c5944,256);
+ rect_frame(53,57,269,206,0xa9a68a,256);
+}
+static void dialog_button(int id,int cx,int y){
+ hud_blit(original_buttons[id],83,24,cx-41,y,83,24,83);
+}
+
 static int choice(const char *title,const char *const *rows,int n){
  int selected=0,wheel=0,dirty=1;
  int top=84+(6-n)*15;
  while(!quit_asked()){
   if(dirty){
-   memcpy(fb,title_bg,sizeof title_bg);darken(155);
-   rect(47,42,281,236,0x1f302b,245);
-   rect_frame(47,42,281,236,0xa98b48,256);
-   rect(52,47,271,28,0x4c3829,256);
+   dialog_panel();
    ui_label(title,187,55,strlen(title)>22?1:2,0xf5d77e);
    for(int j=0;j<n;j++){
     int y=top+j*30,active=j==selected;
-    rect(63,y,249,26,active?0x65415c:0x38554a,256);
-    rect_frame(63,y,249,26,active?0xe7bf68:0x6c8264,256);
+    if(active){rect(63,y,249,26,0x80418d,256);rect_frame(63,y,249,26,0xd1bf8d,256);}
     ui_label(rows[j],187,y+6,strlen(rows[j])>19?1:2,active?0xffe3a0:0xe3ce9c);
    }
    present(fb);dirty=0;
@@ -638,17 +652,22 @@ static int pick_stage(Zip *z){
  return -1;
 }
 /* 0 exits, 1 resumes/restarts adventure, 2 plays a single unlocked stage. */
+static void volume_options(void){
+ static const char *const rows[]={"OFF","25 PERCENT","50 PERCENT","75 PERCENT","100 PERCENT","BACK"};
+ int v=choice("VOLUME",rows,6);
+ if(v>=0&&v<5){sfx_volume=(unsigned)v*25;music_volume=sfx_volume;ambience_volume=sfx_volume*35/80;settings_save();}
+}
 static void audio_options(void){
- static const char *const choices[]={"SOUND EFFECTS","ROLLING AMBIENCE","MUSIC","BACK"};
+ static const char *const choices[]={"GAME MUSIC","SET EFFECTS VOLUME","BRIGHTNESS (SYSTEM)","BACK"};
  static const char *const volumes[]={"OFF","25 PERCENT","50 PERCENT","75 PERCENT","100 PERCENT","BACK"};
  static const unsigned values[]={0,25,50,75,100};
  while(!quit_asked()){
   int pick=choice("AUDIO SETTINGS",choices,4);
   if(pick<0||pick==3)return;
-  char title[48];
-  snprintf(title,sizeof title,"%s: %u%%",choices[pick],pick==2?music_volume:pick==1?ambience_volume:sfx_volume);
-  int v=choice(title,volumes,6);
-  if(v>=0&&v<5){if(pick==2)music_volume=values[v];else if(pick==1)ambience_volume=values[v];else sfx_volume=values[v];settings_save();effect(BUTTON);}
+  if(pick==2){static const char *const back[]={"USE Q2 POD SETTINGS","BACK"};choice("BRIGHTNESS",back,2);continue;}
+  if(pick==0){static const char *const source[]={"OFF","ON","BACK"};int v=choice("GAME MUSIC",source,3);if(v>=0&&v<2){music_volume=v?50:0;settings_save();}continue;}
+  int v=choice("EFFECTS VOLUME",volumes,6);
+  if(v>=0&&v<5){sfx_volume=values[v];settings_save();effect(BUTTON);}
  }
 }
 /* Native help pages use the same stone-and-gold visual language as the title. */
@@ -663,16 +682,15 @@ static void help_screen(void){
  int page=0,wheel=0,dirty=1;
  while(!quit_asked()){
   if(dirty){
-   memcpy(fb,title_bg,sizeof title_bg);darken(155);
-   rect(35,42,305,236,0x1f302b,245);
-   rect_frame(35,42,305,236,0xa98b48,256);
-   ui_label(headings[page],187,55,2,0xf5d77e);
-   for(int i=0;i<6;i++)ui_label(lines[page][i],187,89+i*23,1,0xe3ce9c);
+   dialog_panel();
+   hud_blit(instructions_art,240,21,67,57,240,21,240);
+   ui_label(headings[page],187,82,1,0xffdd58);
+   for(int i=0;i<6;i++)ui_label(lines[page][i],187,102+i*20,1,0xe3ce9c);
    char footer[32];snprintf(footer,sizeof footer,"PAGE %d / 4",page+1);
-   ui_label(footer,187,237,1,0xf5d77e);
-   ui_label("PREV",76,258,1,0xe3ce9c);
-   ui_label("BACK",187,258,1,0xe3ce9c);
-   ui_label("NEXT",298,258,1,0xe3ce9c);
+   ui_label(footer,187,225,1,0xf5d77e);
+   ui_label("PREV",76,250,1,0xe3ce9c);
+   dialog_button(2,187,239);
+   if(page<3)dialog_button(1,287,239);
    present(fb);dirty=0;
   }
   int k,a,b,c;
@@ -685,7 +703,7 @@ static void help_screen(void){
     if(b==K_NEXT)step=1;
     if(b==K_CENTRE){if(page==3)return;step=1;}
    }
-   if(k=='t'&&a=='d'&&c>=245&&c<278&&b>=35&&b<340){
+   if(k=='t'&&a=='d'&&c>=239&&c<273&&b>=35&&b<340){
     if(b<125)step=-1;else if(b>=250)step=1;else return;
    }
    if(step){page=clampi(page+step,0,3);dirty=1;effect(BUTTON);}
@@ -694,17 +712,13 @@ static void help_screen(void){
  }
 }
 static void gameover_screen(unsigned score,unsigned best){
- memcpy(fb,title_bg,sizeof title_bg);darken(155);
- rect(47,42,281,236,0x1f302b,245);
- rect_frame(47,42,281,236,0xa98b48,256);
+ dialog_panel();
  hud_blit(gameover_art,240,20,67,66,240,20,240);
  ui_label("FINAL SCORE",187,105,1,0xf5d77e);
  number(score,164,120);
  ui_label("BEST SCORE",187,167,1,0xf5d77e);
  number(best,164,182);
- rect(87,238,201,28,0x65415c,256);
- rect_frame(87,238,201,28,0xe7bf68,256);
- ui_label("BACK TO TITLE",187,247,1,0xffe3a0);
+ dialog_button(2,187,238);
  present(fb);
  while(!quit_asked()){
   int k,a,b,c;
@@ -717,27 +731,19 @@ static void gameover_screen(unsigned score,unsigned best){
 }
 static int title_screen(Zip *z,Progress *p){
  static const unsigned ids[]={0,1,2,3,4,5};
- static const char *const modes[]={"CONTINUE ADVENTURE","NEW ADVENTURE","CHALLENGE","AUDIO SETTINGS","BACK"};
- static const char *const confirm[]={"KEEP CURRENT ADVENTURE","START OVER"};
+ static const char *const extras[]={"HIGH SCORES","CHALLENGE (Q2)","BACK"};
  for(;;){
   int pick=menu_choose(ids,6,1);
   if(pick<0||pick==5)return 0;
-  if(pick==0){
-   int mode=choice("PLAY MODE",modes,5);
-   if(mode==0)return 1;
-   if(mode==1&&choice("NEW ADVENTURE",confirm,2)==1){*p=(Progress){0,0,3,p->best};progress_save(*p);return 1;}
-   if(mode==3)audio_options();
-   if(mode==2){
-    message("CHALLENGE","Wheel selects unlocked stages. Previous and Next change temples. Centre starts. Return goes back.");
-    wait_key();
-    int stage=pick_stage(z);
-    if(stage>=0){p->level=(unsigned)stage;p->score=0;p->lives=1;return 2;}
-   }
-  }
-  if(pick==1)audio_options();
-  if(pick==2){static const char *const opts[]={"AUDIO SETTINGS","CONTROLS","BACK"};int opt=choice("OPTIONS",opts,3);if(opt==0)audio_options();if(opt==1)help_screen();}
+  if(pick==0)return 1;
+  if(pick==1)volume_options();
+  if(pick==2)audio_options();
   if(pick==3)help_screen();
-  if(pick==4)summary_screen(scores_art,21,p->best);
+  if(pick==4){
+   int opt=choice("SCORES",extras,3);
+   if(opt==0)summary_screen(scores_art,21,p->best);
+   if(opt==1){int stage=pick_stage(z);if(stage>=0){p->level=(unsigned)stage;p->score=0;p->lives=1;return 2;}}
+  }
  }
 }
 static void wait_key(void){while(!quit_asked()){int k,a,b,c;if(next_event(&k,&a,&b,&c)&&k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))return;sleep_us(20000);}}
@@ -807,7 +813,24 @@ int game_main(void){
     }
     if(k=='t'&&a=='d')angle=fatan2(c-frog.y,b-frog.x);
    }
-   if(paused){if(music_channel>=0)snd_set(music_channel,0,0);ambience_stop();static const unsigned pause_ids[]={0,5};int pick=menu_choose(pause_ids,2,0);if(pick==1||quit_asked()){if(score>progress.best)progress.best=score;if(mode==1)progress_save(progress);release_effects();zip_close(z);return 0;}paused=0;if(music_channel>=0)snd_set(music_channel,(int)(256*music_volume/100),0);ambience_start();last=now_us();}
+   if(paused){
+    if(music_channel>=0)snd_set(music_channel,0,0);
+    ambience_stop();
+    static const char *const pause_rows[]={"CONTINUE GAME","VOLUME","OPTIONS","ABANDON GAME","EXIT & SAVE"};
+    for(;;){
+     int pick=choice("PAUSE",pause_rows,5);
+     if(quit_asked()||pick==4){if(score>progress.best)progress.best=score;if(mode==1)progress_save(progress);release_effects();zip_close(z);return 0;}
+     if(pick==1){volume_options();continue;}
+     if(pick==2){audio_options();continue;}
+     if(pick==3){
+      static const char *const confirm[]={"KEEP PLAYING","ABANDON GAME"};
+      if(choice("ABANDON GAME?",confirm,2)!=1)continue;
+      music_stop();music_join();if(mode==1){if(score>progress.best)progress.best=score;progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);}goto title_again;
+     }
+     break;
+    }
+    paused=0;if(music_channel>=0){if(music_volume)snd_set(music_channel,(int)(256*music_volume/100),0);else music_stop();}ambience_start();last=now_us();
+   }
    angle=wrap_pi(angle);
    uint64_t now=now_us();
    uint64_t elapsed=now>=last?now-last:0;
@@ -905,7 +928,7 @@ int game_main(void){
      while(lo&&balls[lo-1]==sc&&dist[lo-1]-dist[lo]<=21)lo--;
      while(hi+1<count&&balls[hi+1]==sc&&dist[hi]-dist[hi+1]<=21)hi++;
      /* Provisional streak bonus: consecutive successful direct shots only. */
-     if(hi-lo>=2){if(streak<10)streak++;chain->streak_bonus=streak>=3?10u*streak:0;}else{streak=0;chain->streak_bonus=0;}
+     if(hi-lo>=2){if(streak<10)streak++;chain->streak_bonus=streak>=5?10u*streak:0;}else{streak=0;chain->streak_bonus=0;}
     }
     /* Reconnection can trigger a new match only once the gap is closed. */
     if(hi-lo<2){
