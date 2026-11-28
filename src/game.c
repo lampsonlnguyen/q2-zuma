@@ -767,7 +767,7 @@ static void help_screen(void){
     static const unsigned power_ids[]={ACCURACY,REVERSE,BOMB,SLOW};
     static const char *const descriptions[]={"AIM AND FIRE FASTER","BALLS ROLL BACKWARDS","BLAST NEARBY BALLS","SLOW ALL BALLS"};
     for(int i=0;i<4;i++){
-     hud_blit(power_art[3][power_ids[i]-1],17,17,71,119+i*25,17,17,17);
+     hud_blit(power_art[1][power_ids[i]-1],17,17,71,119+i*25,17,17,17);
      ui_label(descriptions[i],202,125+i*25,1,0xffdd58);
     }
    }else for(int i=0;i<6;i++)ui_label(lines[page][i],187,120+i*17,1,0xe3ce9c);
