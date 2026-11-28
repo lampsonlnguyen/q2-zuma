@@ -30,7 +30,7 @@ int ro_plane(Resource r,unsigned *w,unsigned *h,uint32_t pal[256],const uint8_t 
 
 /* 16-bit aBST: 512-byte palette, 12-byte descriptors, then row runs
  * and little-endian packed color words. Zero pairs are padding. */
-int ro_sprite(Resource bank,unsigned id,uint32_t *out,unsigned cap,unsigned *w,unsigned *h){
+static int sprite_decode(Resource bank,unsigned id,uint32_t *out,unsigned cap,unsigned *w,unsigned *h,int palette_le){
  if(!bank.data||bank.size<528||!out||!w||!h)return 0;
  const uint8_t *d=bank.data;
  unsigned depth=be16(d+12);
@@ -60,7 +60,8 @@ int ro_sprite(Resource bank,unsigned id,uint32_t *out,unsigned cap,unsigned *w,u
        unsigned a=pixels[pi++],b=pixels[pi++];
        out[y*width+x++]=((a&15)*17u<<24)|((a>>4)*17u<<16)|((b>>4)*17u<<8)|((b&15)*17u);
       }else{
-       unsigned c=be16(d+16+pixels[pi++]*2);
+       const uint8_t *entry=d+16+pixels[pi++]*2;
+       unsigned c=palette_le?((unsigned)entry[1]<<8)|entry[0]:be16(entry);
        out[y*width+x++]=((c&15)*17u<<24)|((c>>12)*17u<<16)|(((c>>8)&15)*17u<<8)|(((c>>4)&15)*17u);
       }
      }
@@ -72,3 +73,6 @@ int ro_sprite(Resource bank,unsigned id,uint32_t *out,unsigned cap,unsigned *w,u
  }
  return 0;
 }
+
+int ro_sprite(Resource bank,unsigned id,uint32_t *out,unsigned cap,unsigned *w,unsigned *h){return sprite_decode(bank,id,out,cap,w,h,0);}
+int ro_sprite_menu(Resource bank,unsigned id,uint32_t *out,unsigned cap,unsigned *w,unsigned *h){return sprite_decode(bank,id,out,cap,w,h,1);}

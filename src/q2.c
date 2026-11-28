@@ -153,6 +153,20 @@ static void draw_char(unsigned *dst, int x, int y, char ch, unsigned colour) {
                 dst[(y + r) * VIEW_W + x + c] = colour;
 }
 
+/* Draw a readable scaled label on the game's own themed framebuffer. */
+void ui_label(const char *s,int cx,int y,int scale,uint32_t color){
+ int x=cx-(int)strlen(s)*6*scale/2;
+ for(;*s;s++,x+=6*scale){
+  char ch=*s;if(ch>='a'&&ch<='z')ch=(char)(ch-'a'+'A');
+  const char *at=strchr(glyph_chars,ch);if(!at)continue;
+  const unsigned char *g=glyphs[at-glyph_chars];
+  for(int row=0;row<7;row++)for(int col=0;col<5;col++)if(g[row]>>(4-col)&1){
+   rect(x+col*scale+1,y+row*scale+1,scale,scale,0x100b07,256);
+   rect(x+col*scale,y+row*scale,scale,scale,color,256);
+  }
+ }
+}
+
 /* title, then body word-wrapped, onto a black view-sized frame, clear of the corners */
 static void text_frame(unsigned *dst, const char *title, const char *body) {
     enum { X0 = 40, COLS = (VIEW_W - 2 * X0) / 6, LINE = 10 };

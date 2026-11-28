@@ -438,37 +438,51 @@ static void hud(unsigned score,unsigned level,unsigned lives,int remaining,int t
 typedef struct {uint32_t plate[120*46],label[120*46];unsigned h;} MenuArt;
 static MenuArt menu_art[6];
 static uint32_t title_bg[VIEW_W*VIEW_H],gameover_art[240*20],scores_art[240*21],complete_art[240*40];
+enum {TITLE_X=11,TITLE_Y=28,TITLE_W=352,TITLE_H=264};
+static const int menu_rows[]={23,58,87,114,143,176};
+static int menu_x(int x){return TITLE_X+x*TITLE_W/320;}
+static int menu_y(int y){return TITLE_Y+y*TITLE_H/240;}
+static int menu_exact(Resource bank,unsigned id,uint32_t *out,unsigned w,unsigned h){
+ unsigned aw,ah;return ro_sprite_menu(bank,id,out,w*h,&aw,&ah)&&aw==w&&ah==h;
+}
 static int menu_load(Zip *z){
  unsigned n=0;Resource bank,r;uint8_t *p=zip_read(z,"zuma_graphictext_enUS.ro",&n);
  static const unsigned heights[]={37,30,28,33,43,46};
  int ok=p&&ro_get(p,n,"aBST",2,&bank);
  for(unsigned i=0;i<6&&ok;i++){
   menu_art[i].h=heights[i];
-  ok=load_exact(bank,437+2*i,menu_art[i].plate,120,heights[i])&&load_exact(bank,436+2*i,menu_art[i].label,120,heights[i]);
+  ok=menu_exact(bank,437+2*i,menu_art[i].plate,120,heights[i])&&menu_exact(bank,436+2*i,menu_art[i].label,120,heights[i]);
  }
- ok=ok&&ro_get(p,n,"aBST",1,&bank)&&load_exact(bank,457,gameover_art,240,20)&&load_exact(bank,454,scores_art,240,21)&&load_exact(bank,505,complete_art,240,40);
+ ok=ok&&ro_get(p,n,"aBST",1,&bank)&&menu_exact(bank,457,gameover_art,240,20)&&menu_exact(bank,454,scores_art,240,21)&&menu_exact(bank,505,complete_art,240,40);
  free(p);p=zip_read(z,"zuma_title.ro",&n);
  ok=ok&&p&&ro_get(p,n,"aPLN",1,&r)&&r.size==532+320*240*2;
- if(ok)for(int y=0;y<240;y++)for(int x=0;x<320;x++){
-  const uint8_t *s=r.data+532+2*(y*320+x);unsigned v=((unsigned)s[0]<<8)|s[1];
-  title_bg[(y+40)*VIEW_W+x+27]=(((v>>12)&15)*17<<16)|(((v>>8)&15)*17<<8)|(((v>>4)&15)*17);
+ if(ok)for(int y=0;y<TITLE_H;y++)for(int x=0;x<TITLE_W;x++){
+  const uint8_t *s=r.data+532+2*((y*240/TITLE_H)*320+x*320/TITLE_W);unsigned v=((unsigned)s[0]<<8)|s[1];
+  title_bg[(y+TITLE_Y)*VIEW_W+x+TITLE_X]=(((v>>12)&15)*17<<16)|(((v>>8)&15)*17<<8)|(((v>>4)&15)*17);
  }
  free(p);logf_("Original menu artwork: %s",ok?"loaded":"unavailable");return ok;
 }
-static void menu_button(unsigned id,int y,int selected){
+static void menu_button(unsigned id,int row,int selected,int title){
  const MenuArt *m=&menu_art[id];
- if(selected)rect_frame(119,y-2,137,30,0xe2c879,256);
- hud_blit(m->plate,120,(int)m->h,125,y,125,26,125);
- hud_blit(m->label,120,(int)m->h,125,y,125,26,125);
+ if(title){
+  int x=menu_x(200),y=menu_y(menu_rows[id]);
+  int w=menu_x(320)-x,h=menu_y(menu_rows[id]+(int)m->h)-y;
+  if(selected)hud_blit(m->plate,120,(int)m->h,x,y,w,h,w);
+  hud_blit(m->label,120,(int)m->h,x,y,w,h,w);
+ }else{
+  int y=112+row*48;
+  rect(107,y,161,38,selected?0x56364f:0x304c43,245);
+  rect_frame(107,y,161,38,selected?0xd9ac53:0x7a8e73,256);
+  hud_blit(m->label,120,(int)m->h,127,y+3,120,32,120);
+ }
 }
 /* Returns an action index, or -1 on Back/termination. */
 static int menu_choose(const unsigned *ids,int n,int title){
  int selected=0,wheel=0,dirty=1;
  while(!quit_asked()){
   if(dirty){
-   if(title)memcpy(fb,title_bg,sizeof title_bg);else memcpy(fb,bg,sizeof bg);
-   darken(title?100:170);
-   for(int i=0;i<n;i++)menu_button(ids[i],105+i*32,i==selected);
+   if(title)memcpy(fb,title_bg,sizeof title_bg);else {memcpy(fb,bg,sizeof bg);darken(170);}
+   for(int i=0;i<n;i++)menu_button(ids[i],i,i==selected,title);
    present(fb);dirty=0;
   }
   int k,a,b,c;
@@ -479,7 +493,11 @@ static int menu_choose(const unsigned *ids,int n,int title){
     if(b==K_PREV||b==K_NEXT){selected=(selected+(b==K_PREV?n-1:1))%n;dirty=1;}
     if(b==K_CENTRE){effect(BUTTON);return selected;}
    }
-   if(k=='t'&&a=='d'&&b>=119&&b<=256&&c>=105&&c<105+n*32){selected=(c-105)/32;effect(BUTTON);return selected;}
+   if(k=='t'&&a=='d')for(int i=0;i<n;i++){
+    int x=title?menu_x(200):107,y=title?menu_y(menu_rows[ids[i]]):112+i*48;
+    int right=title?menu_x(320):268,bottom=title?menu_y(menu_rows[ids[i]]+(int)menu_art[ids[i]].h):y+38;
+    if(b>=x&&b<right&&c>=y&&c<bottom){effect(BUTTON);return i;}
+   }
   }
   sleep_us(20000);
  }
@@ -491,20 +509,24 @@ static void summary_screen(const uint32_t *art,int h,unsigned score){
  hud_blit(art,240,h,67,100,240,h,240);
  number(score,164,160);present(fb);wait_key();
 }
-/* These mode screens use the platform font; original title/menu art stays intact.
- * Temple grouping follows the tens digit in the original adventure stage IDs. */
+/* Shared stone-and-gold themed menus for modes, confirmation and audio. */
 static int choice(const char *title,const char *const *rows,int n){
  int selected=0,wheel=0,dirty=1;
+ int top=84+(6-n)*15;
  while(!quit_asked()){
   if(dirty){
-   char body[320];unsigned used=0;body[0]=0;
+   memcpy(fb,title_bg,sizeof title_bg);darken(155);
+   rect(47,42,281,236,0x1f302b,245);
+   rect_frame(47,42,281,236,0xa98b48,256);
+   rect(52,47,271,28,0x4c3829,256);
+   ui_label(title,187,55,strlen(title)>22?1:2,0xf5d77e);
    for(int j=0;j<n;j++){
-    const char *prefix=j==selected?"> ":"  ";
-    for(const char *p=prefix;*p&&used+1<sizeof body;p++)body[used++]=*p;
-    for(const char *p=rows[j];*p&&used+1<sizeof body;p++)body[used++]=*p;
-    if(used+1<sizeof body)body[used++]='\n';
+    int y=top+j*30,active=j==selected;
+    rect(63,y,249,26,active?0x65415c:0x38554a,256);
+    rect_frame(63,y,249,26,active?0xe7bf68:0x6c8264,256);
+    ui_label(rows[j],187,y+6,strlen(rows[j])>19?1:2,active?0xffe3a0:0xe3ce9c);
    }
-   body[used]=0;message(title,body);dirty=0;
+   present(fb);dirty=0;
   }
   int k,a,b,c;
   while(next_event(&k,&a,&b,&c)){
@@ -516,6 +538,7 @@ static int choice(const char *title,const char *const *rows,int n){
     if(b==K_PREV)step=-1;
     if(b==K_NEXT)step=1;
    }
+   if(k=='t'&&a=='d'&&b>=63&&b<312&&c>=top&&c<top+30*n&&(c-top)%30<26){effect(BUTTON);return (c-top)/30;}
    if(step){selected=(selected+step%n+n)%n;dirty=1;}
   }
   sleep_us(20000);
@@ -570,12 +593,12 @@ static void audio_options(void){
  }
 }
 static int title_screen(Zip *z,Progress *p){
- static const unsigned ids[]={0,3,4,5};
+ static const unsigned ids[]={0,1,2,3,4,5};
  static const char *const modes[]={"CONTINUE ADVENTURE","NEW ADVENTURE","CHALLENGE","AUDIO SETTINGS","BACK"};
  static const char *const confirm[]={"KEEP CURRENT ADVENTURE","START OVER"};
  for(;;){
-  int pick=menu_choose(ids,4,1);
-  if(pick<0||pick==3)return 0;
+  int pick=menu_choose(ids,6,1);
+  if(pick<0||pick==5)return 0;
   if(pick==0){
    int mode=choice("PLAY MODE",modes,5);
    if(mode==0)return 1;
@@ -588,8 +611,10 @@ static int title_screen(Zip *z,Progress *p){
     if(stage>=0){p->level=(unsigned)stage;p->score=0;p->lives=1;return 2;}
    }
   }
-  if(pick==1){message("INSTRUCTIONS","Wheel aims. Centre fires. Previous/Next swaps. Return pauses. Match three marbles of the same colour.");wait_key();}
-  if(pick==2)summary_screen(scores_art,21,p->best);
+  if(pick==1)audio_options();
+  if(pick==2){static const char *const opts[]={"AUDIO SETTINGS","CONTROLS","BACK"};int opt=choice("OPTIONS",opts,3);if(opt==0)audio_options();if(opt==1){message("CONTROLS","Wheel aims. Centre fires. Previous/Next swaps. Return pauses.");wait_key();}}
+  if(pick==3){message("INSTRUCTIONS","Wheel aims. Centre fires. Previous/Next swaps. Return pauses. Match three marbles of the same colour.");wait_key();}
+  if(pick==4)summary_screen(scores_art,21,p->best);
  }
 }
 static void wait_key(void){while(!quit_asked()){int k,a,b,c;if(next_event(&k,&a,&b,&c)&&k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))return;sleep_us(20000);}}

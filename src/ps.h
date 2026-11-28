@@ -31,6 +31,7 @@ void present(const uint32_t *frame);      /* a VIEW_W x VIEW_H XRGB frame onto t
 int quit_asked(void);
 int next_event(int *kind, int *a, int *b, int *c); /* 'k' (a 1 down/0 up, b code), 't' (a 'd'/'m'/'u', b x, c y), 'w' (a travel) */
 void logf_(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+void ui_label(const char *s,int cx,int y,int scale,uint32_t color);
 void message(const char *title, const char *body); /* a full-screen note, with the platform's own font */
 const char *app_dir(void);
 
