@@ -11,4 +11,6 @@ unsigned zuma_destroyed_points(unsigned balls);
 /* Returns the following stage index, or count at adventure completion.
  * A completion sentinel is never used as an index into the stage table. */
 unsigned zuma_next_stage(unsigned index,unsigned count);
+unsigned zuma_coin_points(unsigned temple);
+unsigned zuma_award_lives(unsigned score,unsigned *paid,unsigned lives);
 #endif

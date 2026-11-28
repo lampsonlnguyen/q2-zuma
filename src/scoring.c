@@ -1,7 +1,7 @@
 #include "scoring.h"
 /* Existing beta coefficients are provisional, not a verified iPod formula. */
 unsigned zuma_match_points(unsigned balls,unsigned combo,int gap){
- return balls*10u*(combo?combo:1)+(gap?50u:0u);
+ return balls*10u+(combo>1?(combo-1)*100u:0u)+(gap?50u:0u);
 }
 int zuma_goal_met(unsigned earned,unsigned goal){return goal>0&&earned>=goal;}
 unsigned zuma_meter_width(unsigned earned,unsigned goal,unsigned width){
@@ -28,3 +28,16 @@ unsigned zuma_streak_bonus(unsigned streak){
 unsigned zuma_destroyed_points(unsigned balls){return balls*10u;}
 
 unsigned zuma_next_stage(unsigned index,unsigned count){return index<count?index+1:count;}
+
+/* Zuma Deluxe reference rules, not verified for the iPod executable. */
+unsigned zuma_coin_points(unsigned temple){
+ return temple>=1&&temple<=12?500u+100u*((temple-1)%3):0u;
+}
+unsigned zuma_award_lives(unsigned score,unsigned *paid,unsigned lives){
+ unsigned crossed=score/50000u;
+ if(crossed<=*paid)return lives;
+ unsigned earned=crossed-*paid;
+ *paid=crossed;
+ if(lives>=99)return 99;
+ return earned>99-lives?99:lives+earned;
+}
