@@ -18,6 +18,14 @@ static unsigned bonus_site_count;
 static int pn[2],tracks,active_track;
 static unsigned char hidden[2][MAX_PATH];
 static uint32_t bg[VIEW_W*VIEW_H];
+/* Original 320x240 canvas, uniformly scaled to fit the Q2 display.
+ * The 306x221 map inset is inferred from the decorative frame. */
+enum { ORIGINAL_X=11, ORIGINAL_Y=28, ORIGINAL_W=352, ORIGINAL_H=264 };
+static int original_x(int x){return ORIGINAL_X+x*ORIGINAL_W/320;}
+static int original_y(int y){return ORIGINAL_Y+y*ORIGINAL_H/240;}
+static float map_x,map_y;
+static P map_point(float x,float y){return (P){map_x+x*1.1f,map_y+y*1.1f};}
+
 static unsigned seed=1234567;
 static int menu_wheel_threshold=28*16;
 static unsigned stage_colors=5;
@@ -222,15 +230,19 @@ static int load(Zip *z,int level){
  else {ok=1;logf_("Level %d: background %u x %u, path %u bytes, metadata %u bytes",level+1,w,h,track.size,center.size);}
  if(ok){
   memset(bg,0,sizeof bg);
-  for(int y=0;y<265;y++)for(int x=0;x<367;x++)bg[(y+43)*VIEW_W+x+4]=pal[pix[(y*h/265)*w+x*w/367]];
-  frog=(P){le16s(center.data)*367.0f/w+4,le16s(center.data+2)*265.0f/h+43};
+  int left=(320-(int)w)/2,top=h==221?12:0;
+  int x0=original_x(left),y0=original_y(top);
+  int dw=original_x(left+(int)w)-x0,dh=original_y(top+(int)h)-y0;
+  map_x=(float)x0;map_y=(float)y0;
+  for(int y=0;y<dh;y++)for(int x=0;x<dw;x++)bg[(y+y0)*VIEW_W+x+x0]=pal[pix[(y*h/dh)*w+x*w/dw]];
+  frog=map_point(le16s(center.data),le16s(center.data+2));
   /* Original map metadata contains four candidate bonus coordinates.
    * Their timing and exact meaning are not established by the resource alone. */
   bonus_site_count=0;
   if(center.size>=164)for(unsigned i=0;i<4;i++){
    int x=le16s(center.data+132+4*i),y=le16s(center.data+134+4*i);
    if(x>=0&&y>=0&&(unsigned)x<w&&(unsigned)y<h)
-    bonus_sites[bonus_site_count++]=(P){x*367.0f/w+4,y*265.0f/h+43};
+    bonus_sites[bonus_site_count++]=map_point(x,y);
   }
   logf_("Map candidate bonus sites: %u",bonus_site_count);
   tracks=tl.split<track.size/4?2:1;active_track=0;pn[0]=pn[1]=0;
@@ -242,8 +254,8 @@ static int load(Zip *z,int level){
    int bx=le16s(track.data+i+4),by=le16s(track.data+i+6);
    /* Map 6 wraps the signed X coordinate outside the display. */
    if(stages[level].map==6){if(ax<0&&ax<-30000)ax+=65536;if(bx<0&&bx<-30000)bx+=65536;}
-   P p={ax*3.0f/256*367/w+4,ay*3.0f/256*265/h+43};
-   P q={bx*3.0f/256*367/w+4,by*3.0f/256*265/h+43};
+   P p=map_point(ax*3.0f/256,ay*3.0f/256);
+   P q=map_point(bx*3.0f/256,by*3.0f/256);
    float dx=q.x-p.x,dy=q.y-p.y;
    int steps=(int)(fsqrt(dx*dx+dy*dy)+0.5f);
    if(steps>12){ok=0;break;}
@@ -434,8 +446,8 @@ static void unlock_stage(unsigned index){
 }
 /* HUD art is decoded once from the original archives. No embedded art. */
 typedef struct {uint32_t px[24*36];unsigned w,h;} Digit;
-static Digit digits[10];
-static uint32_t frame_art[320*25],meter_art[50*13],meter_empty[50*13],life_art[15*13];
+static Digit digits[11];
+static uint32_t frame_art[320*25],frame_bottom[320*11],frame_left[16*204],frame_right[15*204],meter_art[50*13],meter_empty[50*13],life_art[15*13];
 static uint32_t last_life_art[50*11],level_art[75*38];
 static int hud_ready;
 static int load_exact(Resource bank,unsigned id,uint32_t *out,unsigned w,unsigned h){
@@ -444,12 +456,12 @@ static int load_exact(Resource bank,unsigned id,uint32_t *out,unsigned w,unsigne
 static int load_hud(Zip *z){
  unsigned n=0;Resource bank;uint8_t *p=zip_read(z,"zuma_game.ro",&n);
  int ok=p&&ro_get(p,n,"aBST",7,&bank);
- for(unsigned i=0;i<10&&ok;i++)
+ for(unsigned i=0;i<11&&ok;i++)
   ok=ro_sprite(bank,489+i,digits[i].px,24*36,&digits[i].w,&digits[i].h)&&digits[i].h==36;
  ok=ok&&ro_get(p,n,"aBST",12,&bank)&&load_exact(bank,409,life_art,15,13)&&load_exact(bank,410,meter_art,50,13)&&load_exact(bank,411,meter_empty,50,13);
  free(p);
  p=zip_read(z,"zuma_title.ro",&n);
- ok=ok&&p&&ro_get(p,n,"aBST",1,&bank)&&load_exact(bank,527,frame_art,320,25);
+ ok=ok&&p&&ro_get(p,n,"aBST",1,&bank)&&load_exact(bank,527,frame_art,320,25)&&load_exact(bank,528,frame_bottom,320,11)&&ro_get(p,n,"aBST",2,&bank)&&load_exact(bank,529,frame_left,16,204)&&load_exact(bank,530,frame_right,15,204);
  free(p);
  p=zip_read(z,"zuma_graphictext_enUS.ro",&n);
  ok=ok&&p&&ro_get(p,n,"aBST",1,&bank)&&load_exact(bank,520,last_life_art,50,11)&&load_exact(bank,488,level_art,75,38);
@@ -481,23 +493,44 @@ static void score_draw(void){for(int i=0;i<12;i++)if(pops[i].age>0){
  ScorePop *p=&pops[i];
  number_alpha(p->points,clampi((int)p->p.x-12,8,315),clampi((int)(p->p.y-12-24*p->age),44,294),(int)(256*(1-p->age)));
 }}
+static void original_blit(const uint32_t *art,int w,int h,int x,int y){
+ int dx=original_x(x),dy=original_y(y);
+ int dw=original_x(x+w)-dx,dh=original_y(y+h)-dy;
+ hud_blit(art,w,h,dx,dy,dw,dh,dw);
+}
+static int number_width(unsigned value){
+ int width=0;
+ do{width+=(int)(digits[value%10].w+2)/3+1;value/=10;}while(value);
+ return width;
+}
+static void original_frame(void){
+ original_blit(frame_left,16,204,0,25);
+ original_blit(frame_right,15,204,305,25);
+ original_blit(frame_bottom,320,11,0,229);
+ original_blit(frame_art,320,25,0,0);
+}
 static void hud(unsigned score,unsigned level,unsigned lives,unsigned earned,unsigned goal){
  if(!hud_ready)return;
- /* Compose original assets within the Q2's rounded-corner safe area. */
- hud_blit(frame_art,320,25,52,12,271,25,271);
- number(score,75,18);
- hud_blit(level_art,75,38,176,17,25,13,25);
- number(stages[level].id,203,18);
- if(lives==1)hud_blit(last_life_art,50,11,245,18,50,11,50);
- else for(unsigned i=0;i<lives&&i<3;i++)hud_blit(life_art,15,13,258+(int)i*15,18,13,11,13);
- hud_blit(meter_empty,50,13,125,34,125,7,125);
- hud_blit(meter_art,50,13,125,34,125,7,zuma_meter_width(earned,goal,125));
+ original_frame();
+ /* Original iPod HUD order: lives, stage, score, meter. */
+ if(lives==1)original_blit(last_life_art,50,11,15,3);
+ else for(unsigned i=0;i<lives&&i<3;i++)original_blit(life_art,15,13,15+(int)i*15,2);
+ unsigned id=stages[level].id,temple=id/10,stage=id%10;
+ int x=original_x(108)-(number_width(temple)+9+number_width(stage))/2;
+ number(temple,x,original_y(1));
+ x+=number_width(temple);
+ hud_blit(digits[10].px,(int)digits[10].w,36,x,original_y(1),8,12,8);
+ number(stage,x+9,original_y(1));
+ number(score,original_x(214)-number_width(score),original_y(1));
+ int mx=original_x(235),my=original_y(2),mw=original_x(285)-mx,mh=original_y(15)-my;
+ hud_blit(meter_empty,50,13,mx,my,mw,mh,mw);
+ hud_blit(meter_art,50,13,mx,my,mw,mh,zuma_meter_width(earned,goal,(unsigned)mw));
 }
 /* Original menu button art: bank 2 contains separate labels and stone plates. */
 typedef struct {uint32_t plate[120*46],label[120*46];unsigned h;} MenuArt;
 static MenuArt menu_art[6];
 static uint32_t title_bg[VIEW_W*VIEW_H],dialog_bg[VIEW_W*VIEW_H],original_buttons[3][83*24],instructions_art[240*21],gameover_art[240*20],scores_art[240*21],complete_art[240*40];
-enum {TITLE_X=11,TITLE_Y=28,TITLE_W=352,TITLE_H=264};
+enum {TITLE_X=ORIGINAL_X,TITLE_Y=ORIGINAL_Y,TITLE_W=ORIGINAL_W,TITLE_H=ORIGINAL_H};
 static const int menu_rows[]={23,58,87,114,143,176};
 static int menu_x(int x){return TITLE_X+x*TITLE_W/320;}
 static int menu_y(int y){return TITLE_Y+y*TITLE_H/240;}
@@ -624,7 +657,7 @@ static int pick_stage(Zip *z){
   if(dirty){
    if(!load(z,(int)index))return -1;
    memcpy(fb,bg,sizeof bg);darken(80);
-   hud_blit(frame_art,320,25,52,12,271,25,271);
+   original_frame();
    hud_blit(level_art,75,38,135,17,25,13,25);
    number(stages[index].id,165,18);
    number(temple,235,18);
@@ -975,7 +1008,7 @@ int game_main(void){
     chain->count=count;chain->head=count?dist[0]:0;
     if(count)done=0;
     }
-    if(shot&&(hit_track>=0||projectile.x<4||projectile.x>=371||projectile.y<43||projectile.y>=308)){shot=0;streak=0;}
+    if(shot&&(hit_track>=0||projectile.x<ORIGINAL_X||projectile.x>=ORIGINAL_X+ORIGINAL_W||projectile.y<ORIGINAL_Y||projectile.y>=ORIGINAL_Y+ORIGINAL_H)){shot=0;streak=0;}
     if(!zuma&&zuma_goal_met(score-start_score,goal)){zuma=1;effect(CLEAR);logf_("Zuma goal reached: %u/%u",score-start_score,goal);}
     if(lost){music_stop();music_join();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);gameover_screen(score,challenge_best[level]);goto title_again;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);gameover_screen(score,progress.best);goto title_again;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
     if(zuma&&done){unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;logf_("Provisional clear bonus: %u",bonus);music_stop();music_join();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);summary_screen(complete_art,40,score);goto title_again;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
