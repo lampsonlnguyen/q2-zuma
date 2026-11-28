@@ -10,3 +10,6 @@ unsigned zuma_meter_width(unsigned earned,unsigned goal,unsigned width){
  /* Bounded stage goals and display widths; no 64-bit divide on target. */
  return earned*width/goal;
 }
+
+/* Provisional distance-based completion reward, capped for malformed input. */
+unsigned zuma_clear_bonus(unsigned distance){return (distance>8192?8192:distance)/20*10;}

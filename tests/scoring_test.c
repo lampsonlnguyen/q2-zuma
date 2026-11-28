@@ -12,5 +12,8 @@ int main(void){
  assert(zuma_meter_width(500,500,125)==125);
  assert(zuma_meter_width(600,500,125)==125);
  assert(zuma_meter_width(10,0,125)==0);
+ assert(zuma_clear_bonus(0)==0);
+ assert(zuma_clear_bonus(100)==50);
+ assert(zuma_clear_bonus(9000)==4090);
  return 0;
 }

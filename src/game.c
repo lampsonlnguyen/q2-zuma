@@ -237,6 +237,8 @@ static void load_marbles(Zip *z){
  frog_frames=frog_ready?1:0;
  if(frog_ready)for(unsigned i=1;i<6;i++){
   if(!ro_sprite(bank,347+i,frog_art[i],52*52,&w,&h)||w!=52||h!=52)break;
+  /* Sparse animation patches over the full base sprite. */
+  for(unsigned j=0;j<52*52;j++)if(!(frog_art[i][j]>>24))frog_art[i][j]=frog_art[0][j];
   frog_frames++;
  }
  skull_ready=p&&ro_get(p,n,"aBST",5,&bank)&&ro_sprite(bank,419,skull_art[0],44*44,&w,&h)&&w==44&&h==44;
@@ -272,6 +274,7 @@ static inline void pixel(int x,int y,uint32_t v,unsigned alpha){
 static void rgba_blit(const uint32_t *src,int w,int h,int x,int y){
  int x0=clampi(clip_x0-x,0,w),x1=clampi(clip_x1-x,0,w);
  int y0=clampi(clip_y0-y,0,h),y1=clampi(clip_y1-y,0,h);
+ if(x0>=x1||y0>=y1)return;
  for(int yy=y0;yy<y1;yy++){
   const uint32_t *s=src+yy*w;
   uint32_t *d=fb+(y+yy)*VIEW_W+x+x0;
@@ -332,14 +335,14 @@ enum { NORMAL, SLOW, REVERSE, ACCURACY, BOMB };
 #define ACCURACY_SECONDS 5.0f
 #define POWER_LIFETIME 12.0f
 #define POWER_INTERVAL 9u
-static uint32_t power_art[4][17*17], burst_art[13][38*38];
+static uint32_t power_art[6][4][17*17], burst_art[13][38*38];
 static int power_ready,burst_ready;
 static void load_special(Zip *z){
  unsigned n=0,w,h;uint8_t *p=zip_read(z,"zuma_game.ro",&n);Resource bank;
- static const unsigned ids[]={257,260,263,266};
+ static const unsigned base[]={100,125,200,150,175,225};
  power_ready=p&&ro_get(p,n,"aBST",9,&bank);
- for(int i=0;i<4&&power_ready;i++)
-  if(!ro_sprite(bank,ids[i],power_art[i],17*17,&w,&h)||w!=17||h!=17)power_ready=0;
+ for(int c=0;c<6&&power_ready;c++)for(int i=0;i<4;i++)
+  if(!ro_sprite(bank,base[c]+10+i,power_art[c][i],17*17,&w,&h)||w!=17||h!=17){power_ready=0;break;}
  burst_ready=p&&ro_get(p,n,"aBST",10,&bank);
  for(int i=0;i<13&&burst_ready;i++)
   if(!ro_sprite(bank,332+i,burst_art[i],38*38,&w,&h)||w!=38||h!=38)burst_ready=0;
@@ -524,7 +527,7 @@ static void wait_key(void);
 static void summary_screen(const uint32_t *art,int h,unsigned score){
  memcpy(fb,title_bg,sizeof title_bg);darken(160);
  hud_blit(art,240,h,67,100,240,h,240);
- number(score,164,160);present(fb);wait_key();
+ number(score,164,160);ui_label("CENTRE OR RETURN",187,240,1,0xf5d77e);present(fb);wait_key();
 }
 /* Shared stone-and-gold themed menus for modes, confirmation and audio. */
 static int choice(const char *title,const char *const *rows,int n){
@@ -734,6 +737,7 @@ int game_main(void){
    for(int i=0;i<initial;i++){unsigned color=random_color();if(i>=2&&color==chains[t].balls[i-1]&&color==chains[t].balls[i-2])color=(color+1)%stage_colors;chains[t].balls[i]=(unsigned char)color;chains[t].dist[i]=chains[t].head-i*20;}
   }
   float slow=0,reverse=0,accuracy=0;
+  unsigned clear_distance=0;
   unsigned streak=0;int gap_shot=0;float jewel_wait=12,jewel_life=0;P jewel={0,0};
   memset(bursts,0,sizeof bursts);memset(pops,0,sizeof pops);
   float fire_age=1.0f,stage_age=0;
@@ -783,6 +787,7 @@ int game_main(void){
     int count=chain->count;
     float head=chain->head;
     if(!count&&zuma)continue;
+    if(!count&&!zuma)clear_distance=0;
     float speed=20+stages[level].speed;
     float movement=dt*(reverse>0?-32:slow>0?10:speed);
     float *dist=chain->dist;
@@ -888,6 +893,7 @@ int game_main(void){
        memmove(chain->power_life+lo,chain->power_life+hi+1,(unsigned)(count-hi-1)*sizeof(float));
        memmove(dist+lo,dist+hi+1,(unsigned)(count-hi-1)*sizeof *dist);
        memmove(chain->offset+lo,chain->offset+hi+1,(unsigned)(count-hi-1)*sizeof(float));
+       if(count==n){int left=clampi(pn[active_track]-(int)dist[0],0,MAX_PATH);clear_distance+=(unsigned)left;}
        count-=n;
        chain->combo=combo;
     }else{
@@ -900,7 +906,7 @@ int game_main(void){
     if(shot&&(hit_track>=0||projectile.x<4||projectile.x>=371||projectile.y<43||projectile.y>=308)){shot=0;streak=0;}
     if(!zuma&&zuma_goal_met(score-start_score,goal)){zuma=1;effect(CLEAR);logf_("Zuma goal reached: %u/%u",score-start_score,goal);}
     if(lost){music_stop();ambience_stop();effect(WARNING);if(mode==2){challenge_record((unsigned)level,score);gameover_screen(score,challenge_best[level]);goto title_again;}if(score>progress.best)progress.best=score;progress.lives--;if(!progress.lives){progress.level=0;progress.score=0;progress.lives=3;progress_save(progress);gameover_screen(score,progress.best);goto title_again;}score=start_score;progress.score=score;progress_save(progress);message("ZUMA","Life lost. Centre to retry.");wait_key();retry=1;break;}
-    if(zuma&&done){music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);summary_screen(complete_art,40,score);goto title_again;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
+    if(zuma&&done){unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;logf_("Provisional clear bonus: %u",bonus);music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);summary_screen(complete_art,40,score);goto title_again;}unlock_stage((unsigned)level+1);if(score>progress.best)progress.best=score;progress.level=((unsigned)level+1)%LEVEL_COUNT;progress.score=progress.level==0?0:score;if(progress.level==0)progress.lives=3;progress_save(progress);logf_("Stage %u cleared; score %u",stages[level].id,score);summary_screen(complete_art,40,score);break;}
    }
    memcpy(fb,bg,sizeof bg);
    for(active_track=0;active_track<tracks;active_track++){
@@ -910,7 +916,7 @@ int game_main(void){
     float danger=chain->count?clampf(1-(pn[active_track]-chain->head)/180.0f,0,1):0;
     unsigned sf=(unsigned)(danger*(skull_frames-1)+0.5f);
     rotated_art(skull_art[sf],44,(int)end.x,(int)end.y,0);
-    for(int i=chain->count-1;i>=0;i--){float distance=chain->dist[i]+chain->offset[i];if(distance<0||covered(distance))continue;P p=pos(distance);roll_frame=(unsigned)(distance/2);marble_shadow((int)p.x,(int)p.y);marble((int)p.x,(int)p.y,chain->balls[i]);if(power_ready&&chain->power[i])draw_special(power_art[chain->power[i]-1],17,(int)p.x,(int)p.y);}
+    for(int i=chain->count-1;i>=0;i--){float distance=chain->dist[i]+chain->offset[i];if(distance<0||covered(distance))continue;P p=pos(distance);roll_frame=(unsigned)(distance/2);marble_shadow((int)p.x,(int)p.y);if(power_ready&&chain->power[i])hud_blit(power_art[chain->balls[i]][chain->power[i]-1],17,17,(int)p.x-10,(int)p.y-10,20,20,20);else marble((int)p.x,(int)p.y,chain->balls[i]);}
    }
    int fx=(int)frog.x,fy=(int)frog.y;
    unsigned ff=fire_age<0.24f?(unsigned)(fire_age/0.24f*frog_frames):0;
