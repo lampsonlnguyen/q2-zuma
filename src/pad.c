@@ -3,7 +3,7 @@
 
 enum { A=1,B=2,X=4,Y=8,LB=16,RB=32,VIEW=64,MENU=128,
  UP=0x800,DOWN=0x1000,LEFT=0x2000,RIGHT=0x4000 };
-enum { DEAD=10000, MENU_DEAD=16000 };
+enum { DEAD=10000, MENU_DEAD=16000, TRIGGER_PRESS=512, TRIGGER_RELEASE=384 };
 static int space(char c){return c==' '||c=='\t'||c=='\n'||c=='\r';}
 static int num(const char **s,int base,int signed_value,unsigned max,int *out){
  const char *p=*s;
@@ -63,8 +63,12 @@ int pad_report(Pad *p,const char *s,uint64_t now){
  while(space(*s))s++;
  if(*s||lx>32767||ly>32767||rx>32767||ry>32767)return 0;
  unsigned buttons=(unsigned)b,edge=buttons&~p->buttons;
- int fire=(edge&A)||(rt>=512&&p->rt<512);
- int swap=(edge&(X|LB|RB))||(lt>=512&&p->lt<512);
+ /* Store trigger latch states rather than raw values. Hysteresis prevents
+  * noisy analog reports around the press threshold from repeating actions. */
+ int rt_down=rt>=(p->rt?TRIGGER_RELEASE:TRIGGER_PRESS);
+ int lt_down=lt>=(p->lt?TRIGGER_RELEASE:TRIGGER_PRESS);
+ int fire=(edge&A)||(rt_down&&!p->rt);
+ int swap=(edge&(X|LB|RB))||(lt_down&&!p->lt);
  p->count=p->index=0;
  if(p->game){
   int x,y,ox,oy;
@@ -93,7 +97,7 @@ int pad_report(Pad *p,const char *s,uint64_t now){
  }
  /* Xbox/Guide is deliberately ignored here: Devices forwards Return to
   * the firmware, including the firmware's hold-to-exit behavior. */
- p->buttons=buttons;p->lx=lx;p->ly=ly;p->rx=rx;p->ry=ry;p->lt=lt;p->rt=rt;
+ p->buttons=buttons;p->lx=lx;p->ly=ly;p->rx=rx;p->ry=ry;p->lt=lt_down;p->rt=rt_down;
  return 1;
 }
 int pad_next(Pad *p,uint64_t now,PadEvent *out){
