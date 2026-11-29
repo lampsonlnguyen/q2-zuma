@@ -46,6 +46,11 @@ int main(int argc,char **argv){
  render_scale(scaled,20,20,raw,17,17);assert(!memcmp(scaled,scaled_marbles[0][0],sizeof scaled));free(mp);
  assert(load_hud(z)&&menu_load(z));
  load_special(z);assert(power_ready&&burst_ready&&shadow_ready&&sparkle_ready&&temple_ready&&blast_ready);
+ load_effects(z);
+ for(int i=0;i<EFFECT_COUNT;i++){
+  assert(effects[i].data&&effects[i].len&&effects[i].rate>=8000);
+  free((void *)effects[i].data);effects[i]=(Sound){0};
+ }
  render_cache_init();
  unsigned size=0;uint8_t *splash=zip_read(z,"Zuma.raw.lcd5",&size);
  assert(splash_draw(splash,size,fb,VIEW_W,VIEW_H));

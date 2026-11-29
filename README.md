@@ -29,3 +29,7 @@ The checked `zuma.save` includes the stage checkpoint and optional live snapshot
 ### F28 performance refinements (development)
 
 The collision broad phase skips distant path blocks before the exact moving-target sweep. Original title/dialog pixels and marble scaling are unchanged; compact image storage removes duplicate buffers. Explosion glow contributions are computed at load time. Target cadence remains 40 FPS. See [performance validation](docs/f28-performance.md) and use the existing log analyzer for hardware comparisons.
+
+### F29 release validation
+
+Run `make check`, `make check-sanitize`, `make`, and `python3 tools/check_package.py dist/q2-zuma.zip`. With your own original archive, also run `make check-ipg IPG="/path/to/Zuma 1.0.ipg"`. See [release readiness](docs/f29-release-readiness.md). The stable release requires device results; CI alone is not evidence of physical compatibility.

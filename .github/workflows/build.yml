@@ -6,7 +6,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: sudo apt-get update && sudo apt-get install -y clang lld gcc make python3 zip
-      - run: make check && make
+      - run: make check && make check-sanitize && make
+      - run: python3 tools/check_package.py dist/q2-zuma.zip
       - uses: actions/upload-artifact@v6
         with:
           name: q2-zuma

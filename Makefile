@@ -37,10 +37,19 @@ check:
 	/tmp/q2-zuma-music-state-test
 	cc -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections -pthread -Isrc tests/save_state_test.c src/resume.c -Wl,--gc-sections -o /tmp/q2-zuma-save-state-test
 	/tmp/q2-zuma-save-state-test
+	cc -Wall -Wextra -Werror -pthread -Isrc tests/zip_test.c src/zip.c -o /tmp/q2-zuma-zip-test
+	python3 tests/zip_fixtures.py /tmp/q2-zuma-zip-test
 IPG ?= Zuma 1.0.ipg
 check-ipg: check
 	python3 tools/audit_ipg.py "$(IPG)"
 	/tmp/q2-zuma-native-ipg-test "$(IPG)"
+check-sanitize:
+	cc -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -pthread -Isrc tests/zip_test.c src/zip.c -o /tmp/q2-zuma-zip-sanitize
+	python3 tests/zip_fixtures.py /tmp/q2-zuma-zip-sanitize
+	cc -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Isrc tests/chain_test.c src/chain.c -lm -o /tmp/q2-zuma-chain-sanitize
+	/tmp/q2-zuma-chain-sanitize
+	cc -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Isrc tests/render_fast_test.c src/render_fast.c -o /tmp/q2-zuma-render-sanitize
+	/tmp/q2-zuma-render-sanitize
 clean:
 	rm -rf build dist
-.PHONY: all check check-ipg clean
+.PHONY: all check check-ipg check-sanitize clean

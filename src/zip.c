@@ -129,24 +129,20 @@ static int codes(St *s, const Huff *lencode, const Huff *distcode) {
 }
 
 static int fixed(St *s) {
-    static int virgin = 1;
-    static short lencnt[MAXBITS + 1], lensym[FIXLCODES];
-    static short distcnt[MAXBITS + 1], distsym[MAXDCODES];
-    static Huff lencode, distcode;
-    if (virgin) {
-        short lengths[FIXLCODES];
-        lencode.count = lencnt, lencode.symbol = lensym;
-        distcode.count = distcnt, distcode.symbol = distsym;
-        int symbol = 0;
-        for (; symbol < 144; symbol++) lengths[symbol] = 8;
-        for (; symbol < 256; symbol++) lengths[symbol] = 9;
-        for (; symbol < 280; symbol++) lengths[symbol] = 7;
-        for (; symbol < FIXLCODES; symbol++) lengths[symbol] = 8;
-        construct(&lencode, lengths, FIXLCODES);
-        for (symbol = 0; symbol < MAXDCODES; symbol++) lengths[symbol] = 5;
-        construct(&distcode, lengths, MAXDCODES);
-        virgin = 0;
-    }
+    /* Local tables: the audio decode worker and game thread may inflate
+     * their own ZIP handles concurrently. Include reserved codes 30/31
+     * in the canonical tree; codes() rejects their use. */
+    short lencnt[MAXBITS + 1], lensym[FIXLCODES];
+    short distcnt[MAXBITS + 1], distsym[32], lengths[FIXLCODES];
+    Huff lencode = {lencnt, lensym}, distcode = {distcnt, distsym};
+    int symbol = 0;
+    for (; symbol < 144; symbol++) lengths[symbol] = 8;
+    for (; symbol < 256; symbol++) lengths[symbol] = 9;
+    for (; symbol < 280; symbol++) lengths[symbol] = 7;
+    for (; symbol < FIXLCODES; symbol++) lengths[symbol] = 8;
+    construct(&lencode, lengths, FIXLCODES);
+    for (symbol = 0; symbol < 32; symbol++) lengths[symbol] = 5;
+    construct(&distcode, lengths, 32);
     return codes(s, &lencode, &distcode);
 }
 
@@ -208,64 +204,73 @@ int inflate_raw(const uint8_t *in, unsigned inlen, uint8_t *out, unsigned outlen
 
 typedef struct {
     char name[96];
-    unsigned method, csize, usize, local;
+    unsigned method, flags, csize, usize, local, crc;
 } Entry;
 
 struct Zip {
     FILE *f;
     int n;
+    unsigned directory;
     Entry *e;
 };
 
 static unsigned u16(const uint8_t *p) { return p[0] | p[1] << 8; }
 static unsigned u32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24; }
 
+/* Bounds fit the Q2's 32-bit long/size_t and 128 MiB RAM.
+ * The supplied archive has 88 members, largest < 4 MiB. */
+enum { ZIP_MAX_FILE = 256*1024*1024, ZIP_MAX_MEMBER = 16*1024*1024,
+       ZIP_MAX_DIRECTORY = 1024*1024, ZIP_MAX_ENTRIES = 4096 };
 Zip *zip_open(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
-    fseek(f, 0, SEEK_END);
-    long size = ftell(f);
-    long tail = size < 65557 ? size : 65557;
-    uint8_t *t = malloc((size_t)tail);
+    uint8_t *t = 0, *d = 0;
     Zip *z = 0;
-    if (!t || fseek(f, size - tail, SEEK_SET) || fread(t, 1, (size_t)tail, f) != (size_t)tail) goto out;
+    if (fseek(f, 0, SEEK_END)) goto fail;
+    long size = ftell(f);
+    if (size < 22 || size > ZIP_MAX_FILE) goto fail;
+    long tail = size < 65557 ? size : 65557;
+    t = malloc((size_t)tail);
+    if (!t || fseek(f, size-tail, SEEK_SET) || fread(t,1,(size_t)tail,f)!=(size_t)tail) goto fail;
     long at = -1;
-    for (long i = tail - 22; i >= 0; --i)
-        if (u32(t + i) == 0x06054b50u) {
-            at = i;
-            break;
+    for (long i=tail-22;i>=0;i--)
+        if (u32(t+i)==0x06054b50u && u16(t+i+20)==(unsigned)(tail-i-22)){
+            at=i;break;
         }
-    if (at < 0) goto out;
-    unsigned count = u16(t + at + 10), dsize = u32(t + at + 12), doff = u32(t + at + 16);
-    if ((long)doff + (long)dsize > size) goto out;
-    uint8_t *d = malloc(dsize ? dsize : 1);
-    if (!d || fseek(f, (long)doff, SEEK_SET) || fread(d, 1, dsize, f) != dsize) {
-        free(d);
-        goto out;
+    if (at<0) goto fail;
+    unsigned count=u16(t+at+10), dsize=u32(t+at+12), doff=u32(t+at+16);
+    unsigned eocd=(unsigned)(size-tail+at);
+    if (u16(t+at+4)||u16(t+at+6)||u16(t+at+8)!=count||
+        count>ZIP_MAX_ENTRIES||dsize>ZIP_MAX_DIRECTORY||doff>eocd||
+        dsize>eocd-doff||count>dsize/46) goto fail;
+    d=malloc(dsize?dsize:1);
+    if (!d||fseek(f,(long)doff,SEEK_SET)||fread(d,1,dsize,f)!=dsize) goto fail;
+    z=calloc(1,sizeof *z);
+    if (!z) goto fail;
+    z->e=calloc(count?count:1,sizeof *z->e);
+    if (!z->e) goto fail;
+    z->f=f;z->directory=doff;
+    unsigned p=0;
+    for (unsigned i=0;i<count;i++){
+        if (dsize-p<46||u32(d+p)!=0x02014b50u) goto fail;
+        unsigned nl=u16(d+p+28),xl=u16(d+p+30),cl=u16(d+p+32);
+        unsigned len=46+nl+xl+cl;
+        if (len>dsize-p||u16(d+p+34)) goto fail;
+        Entry *e=&z->e[z->n];
+        e->flags=u16(d+p+8);e->method=u16(d+p+10);e->crc=u32(d+p+16);
+        e->csize=u32(d+p+20);e->usize=u32(d+p+24);e->local=u32(d+p+42);
+        if (e->local>doff||doff-e->local<30) goto fail;
+        if (nl&&nl<sizeof e->name&&!memchr(d+p+46,0,nl)){
+            memcpy(e->name,d+p+46,nl);e->name[nl]=0;z->n++;
+        }
+        p+=len;
     }
-    z = calloc(1, sizeof *z);
-    z->e = calloc(count ? count : 1, sizeof *z->e);
-    z->f = f;
-    unsigned p = 0;
-    for (unsigned i = 0; i < count && p + 46 <= dsize && u32(d + p) == 0x02014b50u; ++i) {
-        unsigned nl = u16(d + p + 28), xl = u16(d + p + 30), cl = u16(d + p + 32);
-        if (p + 46 + nl > dsize) break;
-        Entry *e = &z->e[z->n];
-        e->method = u16(d + p + 10);
-        e->csize = u32(d + p + 20);
-        e->usize = u32(d + p + 24);
-        e->local = u32(d + p + 42);
-        unsigned l = nl < sizeof e->name - 1 ? nl : sizeof e->name - 1;
-        memcpy(e->name, d + p + 46, l);
-        e->name[l] = 0;
-        if (nl < sizeof e->name) z->n++;
-        p += 46 + nl + xl + cl;
-    }
-    free(d);
-out:
-    free(t);
-    if (!z) fclose(f);
-    return z;
+    if(p!=dsize)goto fail;
+    free(t);free(d);return z;
+fail:
+    free(t);free(d);
+    if(z){free(z->e);free(z);}
+    fclose(f);return 0;
 }
 
 void zip_close(Zip *z) {
@@ -285,29 +290,53 @@ static const Entry *find(Zip *z, const char *name) {
 
 int zip_has(Zip *z, const char *name) { return z && find(z, name) != 0; }
 
-uint8_t *zip_read(Zip *z, const char *name, unsigned *size) {
-    const Entry *e = z ? find(z, name) : 0;
-    if (!e || (e->method != 0 && e->method != 8)) {
-        logf_("zip: %s %s", name, e ? "uses a method this can't read" : "isn't in the .ipg");
-        return 0;
+static unsigned member_crc(const uint8_t *data,unsigned size){
+    /* Per-call table avoids mutable shared initialization. */
+    unsigned table[256];
+    for(unsigned i=0;i<256;i++){
+        unsigned v=i;
+        for(int j=0;j<8;j++)v=(v>>1)^((v&1)?0xedb88320u:0);
+        table[i]=v;
+    }
+    unsigned crc=0xffffffffu;
+    for(unsigned i=0;i<size;i++)crc=(crc>>8)^table[(crc^data[i])&255];
+    return crc^0xffffffffu;
+}
+
+uint8_t *zip_read(Zip *z,const char *name,unsigned *size){
+    if(size)*size=0;
+    const Entry *e=z?find(z,name):0;
+    if(!e||(e->method!=0&&e->method!=8)||(e->flags&0x2041u)||
+       e->csize>ZIP_MAX_MEMBER||e->usize>ZIP_MAX_MEMBER||
+       (e->method==0&&e->csize!=e->usize)){
+        logf_("zip: %s missing or unsupported member",name);return 0;
     }
     uint8_t h[30];
-    if (fseek(z->f, (long)e->local, SEEK_SET) || fread(h, 1, 30, z->f) != 30 || u32(h) != 0x04034b50u) return 0;
-    long data = (long)e->local + 30 + u16(h + 26) + u16(h + 28);
-    uint8_t *c = malloc(e->csize ? e->csize : 1), *u = malloc(e->usize ? e->usize : 1);
-    if (!c || !u || fseek(z->f, data, SEEK_SET) || fread(c, 1, e->csize, z->f) != e->csize) {
-        free(c), free(u);
-        return 0;
+    if(fseek(z->f,(long)e->local,SEEK_SET)||fread(h,1,30,z->f)!=30||
+       u32(h)!=0x04034b50u||u16(h+6)!=e->flags||u16(h+8)!=e->method)return 0;
+    if(!(e->flags&8u)&&(u32(h+14)!=e->crc||u32(h+18)!=e->csize||u32(h+22)!=e->usize))return 0;
+    unsigned nl=u16(h+26),extra=u16(h+28);
+    unsigned skip=30+nl+extra;
+    if(skip>z->directory-e->local)return 0;
+    unsigned data=e->local+skip;
+    if(e->csize>z->directory-data)return 0;
+    char local[96];
+    if(nl!=strlen(e->name)||nl>=sizeof local||fread(local,1,nl,z->f)!=nl||memcmp(local,e->name,nl))return 0;
+    uint8_t *u=malloc(e->usize?e->usize:1);
+    if(!u)return 0;
+    if(fseek(z->f,(long)data,SEEK_SET)){free(u);return 0;}
+    int err=0;
+    if(e->method==0){
+        if(fread(u,1,e->usize,z->f)!=e->usize)err=1;
+    }else{
+        uint8_t *c=malloc(e->csize?e->csize:1);
+        if(!c||fread(c,1,e->csize,z->f)!=e->csize)err=1;
+        else err=inflate_raw(c,e->csize,u,e->usize);
+        free(c);
     }
-    int err = 0;
-    if (e->method == 0) memcpy(u, c, e->usize < e->csize ? e->usize : e->csize);
-    else err = inflate_raw(c, e->csize, u, e->usize);
-    free(c);
-    if (err) {
-        logf_("zip: %s: inflate error %d", name, err);
-        free(u);
-        return 0;
+    if(err||member_crc(u,e->usize)!=e->crc){
+        logf_("zip: %s: corrupt member (inflate or CRC)",name);free(u);return 0;
     }
-    if (size) *size = e->usize;
+    if(size)*size=e->usize;
     return u;
 }
