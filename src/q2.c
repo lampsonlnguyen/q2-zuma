@@ -32,7 +32,7 @@
 #include "render_fast.h"
 #include "pad.h"
 
-#define VERSION "1.2.0-beta.5"
+#define VERSION "1.2.0-beta.6"
 #define APP_DIR "/mnt/mmc/.zuma"
 #define INPUT_SOCK "/tmp/q2-zuma.input.sock"
 #define LOG_FILE "zuma.log"
