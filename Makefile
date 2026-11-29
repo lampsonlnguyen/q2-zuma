@@ -35,6 +35,8 @@ check:
 	/tmp/q2-zuma-frog-test
 	cc -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections -pthread -Isrc tests/music_state_test.c -Wl,--gc-sections -o /tmp/q2-zuma-music-state-test
 	/tmp/q2-zuma-music-state-test
+	cc -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections -pthread -Isrc tests/save_state_test.c src/resume.c -Wl,--gc-sections -o /tmp/q2-zuma-save-state-test
+	/tmp/q2-zuma-save-state-test
 IPG ?= Zuma 1.0.ipg
 check-ipg: check
 	python3 tools/audit_ipg.py "$(IPG)"

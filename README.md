@@ -21,3 +21,7 @@ Install [Devices](https://github.com/DiamondBond/q2-devices) from the Q2 Pod App
 ### Hardware validation
 
 Use [the F19 test matrix](docs/f19-hardware-validation.md) with Beta 5. Copy `.zuma/zuma.log` before relaunching and run `python3 tools/analyze_log.py /path/to/zuma.log` for timing statistics.
+
+### Save recovery (F26, development)
+
+The checked `zuma.save` includes the stage checkpoint and optional live snapshot in one atomic record. `zuma.save.bak` is a stage-only recovery copy. Older checkpoint and separate resume files are imported; a successful new-format save removes the old resume. Back up the entire `.zuma` directory before downgrading. Older builds read only the checkpoint prefix, not the embedded snapshot. Settings, scores and unlocks also use checked atomic writes. See [save format and recovery](docs/f26-save-recovery.md).

@@ -52,22 +52,29 @@ static int music_channel=-1;
 static int ambience_channel=-1;
 static unsigned challenge_best[80];
 static void settings_load(void){
- unsigned v[6];FILE *f=fopen("zuma.settings","rb");
- if(f){if(fread(v,sizeof(unsigned),3,f)==3&&v[0]==0x5a534531u&&v[1]<=100&&v[2]<=100){sfx_volume=v[1];ambience_volume=v[2];if(fread(v+3,sizeof(unsigned),1,f)==1&&v[3]<=100){music_volume=v[3]?v[3]:50;music_source=v[3]?MUSIC_AUTO:MUSIC_OFF;}if(fread(v+4,sizeof(unsigned),2,f)==2&&v[4]<=100&&v[5]<=MUSIC_ON){master_volume=v[4];music_source=v[5];}}fclose(f);}
- f=fopen("zuma.challenge","rb");
- if(f){unsigned magic;if(fread(&magic,sizeof magic,1,f)==1&&magic==0x5a434831u){
- if(fread(challenge_best,sizeof(unsigned),80,f)!=80)memset(challenge_best,0,sizeof challenge_best);
- }fclose(f);}
+ unsigned v[6]={0};int checked=0;
+ unsigned n=record_read("zuma.settings",v,sizeof v,&checked);
+ if((n==sizeof v||( !checked&&(n==3*sizeof(unsigned)||n==4*sizeof(unsigned))))&&
+    v[0]==0x5a534531u&&v[1]<=100&&v[2]<=100){
+  sfx_volume=v[1];ambience_volume=v[2];
+  if(n>=4*sizeof(unsigned)&&v[3]<=100){music_volume=v[3]?v[3]:50;music_source=v[3]?MUSIC_AUTO:MUSIC_OFF;}
+  if(n==sizeof v&&v[4]<=100&&v[5]<=MUSIC_ON){master_volume=v[4];music_source=v[5];}
+ }else if(access("zuma.settings",F_OK)==0)logf_("Settings invalid; defaults retained");
+ unsigned scores[81];
+ n=record_read("zuma.challenge",scores,sizeof scores,&checked);
+ if(n==sizeof scores&&scores[0]==0x5a434831u)
+  memcpy(challenge_best,scores+1,sizeof challenge_best);
+ else if(access("zuma.challenge",F_OK)==0)logf_("Challenge scores invalid; defaults retained");
 }
 static void settings_save(void){
- unsigned v[]={0x5a534531u,sfx_volume,ambience_volume,music_volume,master_volume,music_source};FILE *f=fopen("zuma.settings","wb");
- if(f){if(fwrite(v,sizeof(unsigned),6,f)!=6)logf_("Settings write failed");fclose(f);}
+ unsigned v[]={0x5a534531u,sfx_volume,ambience_volume,music_volume,master_volume,music_source};
+ if(!record_write("zuma.settings","zuma.settings.tmp",v,sizeof v))logf_("Settings write failed");
 }
 static void challenge_record(unsigned index,unsigned score){
  if(index>=80||score<=challenge_best[index])return;
  challenge_best[index]=score;
- FILE *f=fopen("zuma.challenge","wb");unsigned magic=0x5a434831u;
- if(f){if(fwrite(&magic,sizeof magic,1,f)!=1||fwrite(challenge_best,sizeof(unsigned),80,f)!=80)logf_("Challenge score write failed");fclose(f);}
+ unsigned v[81];v[0]=0x5a434831u;memcpy(v+1,challenge_best,sizeof challenge_best);
+ if(!record_write("zuma.challenge","zuma.challenge.tmp",v,sizeof v))logf_("Challenge score write failed");
 }
 
 static unsigned le16(const uint8_t *p){return p[0]|((unsigned)p[1]<<8);}
@@ -619,38 +626,79 @@ static int resume_valid(const Resume *r,unsigned level,unsigned start_score,unsi
  for(int t=0;t<tracks;t++){
   const struct Chain *c=&r->chains[t];
   if(c->count<0||c->count>MAX_BALL||!in_range(c->head,-8192,MAX_PATH+100)||!in_range(c->insert_delay,0,1)||c->pending_gap<0||c->pending_gap>1||c->combo>MAX_BALL)return 0;
+  if(c->count&& !in_range(c->head-c->dist[0],-0.05f,0.05f))return 0;
   for(int j=0;j<c->count;j++){
+   if(j&&c->dist[j-1]-c->dist[j]<19.9f)return 0;
    if(c->balls[j]>=stage_colors||c->power[j]>BOMB||!in_range(c->dist[j],-8192,MAX_PATH+100)||!in_range(c->offset[j],-8192,8192)||!in_range(c->power_life[j],-1,POWER_LIFETIME))return 0;
   }
  }
  return 1;
 }
-static void resume_clear(void){unlink("zuma.resume");}
-
+/* Preserve the old six-word checkpoint prefix for upgrade/downgrade.
+ * A checked record contains either that prefix or prefix + full Resume.
+ * Only a legacy primary checkpoint may consult the old separate resume. */
+typedef struct {unsigned v[6];Resume snapshot;} AdventureRecord;
+static Resume loaded_snapshot;
+static int snapshot_present;
+static int progress_decode(const AdventureRecord *record,unsigned n,int checked,Progress *out){
+ const unsigned *v=record->v;
+ if(n!=sizeof record->v&&!( !checked&&n==5*sizeof(unsigned))&&
+    !(checked&&n==sizeof *record))return 0;
+ if(v[0]!=0x5a554d31u||v[1]>=LEVEL_COUNT||v[3]<1||v[3]>99)return 0;
+ *out=(Progress){v[1],v[2],v[3],v[4],v[2]/50000u};
+ if(n>=sizeof record->v){
+  if(v[5]<out->life_milestone||v[5]>85899u){if(checked)return 0;}
+  else out->life_milestone=v[5];
+ }
+ return 1;
+}
 static Progress progress_load(void){
- Progress p={0,0,3,0,0}; unsigned v[6];
- FILE *f=fopen("zuma.save","rb");
- if(f){if(fread(v,sizeof(unsigned),5,f)==5&&v[0]==0x5a554d31u&&v[1]<LEVEL_COUNT&&v[3]>=1&&v[3]<=99){p=(Progress){v[1],v[2],v[3],v[4],v[2]/50000u};if(fread(v+5,sizeof(unsigned),1,f)==1&&v[5]>=p.life_milestone&&v[5]<=85899u)p.life_milestone=v[5];}fclose(f);}
- return p;
+ Progress p={0,0,3,0,0};AdventureRecord rec={0};int checked=0;
+ snapshot_present=0;
+ unsigned n=record_read("zuma.save",&rec,sizeof rec,&checked);
+ if(progress_decode(&rec,n,checked,&p)){
+  if(checked&&n==sizeof rec){loaded_snapshot=rec.snapshot;snapshot_present=1;}
+  else if(!checked&&resume_read("zuma.resume",&loaded_snapshot,sizeof loaded_snapshot))snapshot_present=1;
+  return p;
+ }
+ memset(&rec,0,sizeof rec);
+ n=record_read("zuma.save.bak",&rec,sizeof rec,&checked);
+ if(checked&&n==sizeof rec.v&&progress_decode(&rec,n,checked,&p)){
+  logf_("Recovered stage checkpoint from zuma.save.bak");return p;
+ }
+ if(access("zuma.save",F_OK)==0)logf_("Checkpoint invalid; no valid backup");
+ return (Progress){0,0,3,0,0};
 }
-static void progress_save(Progress p){
- unsigned v[]={0x5a554d31u,p.level,p.score,p.lives,p.best,p.life_milestone};
- FILE *f=fopen("zuma.save","wb");
- if(f){if(fwrite(v,sizeof(unsigned),6,f)!=6)logf_("Checkpoint write failed");fclose(f);}
+static int progress_commit(Progress p,const Resume *snapshot){
+ AdventureRecord rec={0};
+ rec.v[0]=0x5a554d31u;rec.v[1]=p.level;rec.v[2]=p.score;rec.v[3]=p.lives;
+ rec.v[4]=p.best;rec.v[5]=p.life_milestone;
+ if(snapshot)rec.snapshot=*snapshot;
+ unsigned n=snapshot?sizeof rec:sizeof rec.v;
+ if(!record_write("zuma.save","zuma.save.tmp",&rec,n)){
+  logf_("Checkpoint write failed; previous committed save retained");return 0;
+ }
+ /* Never fall back to an old separate resume once the primary is checked.
+  * The backup stores only stage-start progress, never an older live chain. */
+ unlink("zuma.resume");
+ if(!record_write("zuma.save.bak","zuma.save.bak.tmp",rec.v,sizeof rec.v))
+  logf_("Checkpoint backup write failed");
+ snapshot_present=0;
+ return 1;
 }
+static void progress_save(Progress p){(void)progress_commit(p,0);}
 /* Unlocks survive game over and do not alter the adventure checkpoint. */
 static unsigned unlocked;
 static void unlock_load(unsigned current){
- unsigned v[2];FILE *f=fopen("zuma.unlock","rb");
+ unsigned v[2];int checked;
  unlocked=current;
- if(f){if(fread(v,sizeof(unsigned),2,f)==2&&v[0]==0x5a554c31u&&v[1]<LEVEL_COUNT&&v[1]>unlocked)unlocked=v[1];fclose(f);}
+ if(record_read("zuma.unlock",v,sizeof v,&checked)==sizeof v&&v[0]==0x5a554c31u&&v[1]<LEVEL_COUNT&&v[1]>unlocked)unlocked=v[1];
 }
 static void unlock_stage(unsigned index){
  if(index>=LEVEL_COUNT||index<=unlocked)return;
  unlocked=index;
  unsigned v[]={0x5a554c31u,unlocked};
- FILE *f=fopen("zuma.unlock","wb");
- if(f){if(fwrite(v,sizeof(unsigned),2,f)!=2)logf_("Unlock write failed");fclose(f);}
+ if(!record_write("zuma.unlock","zuma.unlock.tmp",v,sizeof v))logf_("Unlock write failed");
 }
 /* HUD art is decoded once from the original archives. No embedded art. */
 typedef struct {uint32_t px[24*36];unsigned w,h;} Digit;
@@ -1313,7 +1361,7 @@ int game_main(void){
  for(int level=(int)progress.level;(unsigned)level<LEVEL_COUNT&&!quit_asked();level++){
   unsigned start_score=score;
   int retry=0,finished=0,exit_save=0;
-  progress.level=(unsigned)level;progress.score=score;if(mode==1)progress_save(progress);
+  progress.level=(unsigned)level;progress.score=score;
   uint64_t load_start=now_us();
   if(!load(z,level)){message("ZUMA","Unsupported level resources. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
   logf_("Stage load: %u us",(unsigned)(now_us()-load_start));
@@ -1339,14 +1387,18 @@ int game_main(void){
   float angle=0;P projectile={0,0},vel={0,0};
   int resumed=0;
   if(mode==1){
-   Resume saved;
-   if(resume_read("zuma.resume",&saved,sizeof saved)&&resume_valid(&saved,(unsigned)level,start_score,progress.lives)){
+   Resume saved=loaded_snapshot;
+   if(snapshot_present&&resume_valid(&saved,(unsigned)level,start_score,progress.lives)){
     score=saved.score;seed=saved.random_seed;clear_distance=saved.clear_distance;destroyed_points=saved.destroyed_points;streak=saved.streak;
     zuma=saved.zuma;gap_shot=saved.gap_shot;loaded=saved.loaded;next=saved.next;shot=saved.shot;sc=saved.sc;
     slow=saved.slow;reverse=saved.reverse;accuracy=saved.accuracy;jewel_wait=saved.jewel_wait;jewel_life=saved.jewel_life;
     fire_age=saved.fire_age;stage_age=saved.stage_age;angle=saved.angle;jewel=saved.jewel;projectile=saved.projectile;vel=saved.vel;
     memcpy(chains,saved.chains,sizeof chains);resumed=1;logf_("Resumed saved stage %u",stages[level].id);
-   }else resume_clear();
+   }else{
+    if(snapshot_present)logf_("Resume invalid; restarting from stage checkpoint");
+    progress_save(progress);
+   }
+   snapshot_present=0;
   }
   unsigned temple=stages[level].id/10;
   if(mode==1&&!resumed&&temple!=shown_temple&&!quit_asked()){
@@ -1388,7 +1440,7 @@ int game_main(void){
      if(pick==3){
       static const char *const confirm[]={"KEEP PLAYING","ABANDON GAME"};
       if(choice("ABANDON GAME?",confirm,2)!=1)continue;
-      music_stop();if(mode==1){resume_clear();if(score>progress.best)progress.best=score;progress.level=0;progress.score=0;progress.lives=3;progress.life_milestone=0;progress_save(progress);}goto title_again;
+      music_stop();if(mode==1){if(score>progress.best)progress.best=score;progress.level=0;progress.score=0;progress.lives=3;progress.life_milestone=0;progress_save(progress);}goto title_again;
      }
      break;
     }
@@ -1607,7 +1659,7 @@ int game_main(void){
     if(zuma&&!lost&&!done)refresh_ammo(remaining_colors(chains,tracks),&loaded,&next);
     if(lost){
      input_game(0);
-     finished=1;if(mode==1)resume_clear();music_stop();ambience_stop();effect(WARNING);
+     finished=1;music_stop();ambience_stop();effect(WARNING);
      unsigned remaining=progress.lives>0?progress.lives-1:0;
      if(mode==2){
       challenge_record((unsigned)level,score);
@@ -1627,7 +1679,7 @@ int game_main(void){
      stage_loss_screen(chains,(unsigned)level,score,remaining,destroyed_points,goal);
      score=start_score;retry=1;break;
     }
-    if(zuma&&done){input_game(0);finished=1;if(mode==1)resume_clear();unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;if(mode==1){unsigned lives=zuma_award_lives(score,&progress.life_milestone,progress.lives);if(lives>progress.lives){progress.lives=lives;effect(SFX_EXTRA_LIFE);}}logf_("Provisional clear bonus: %u",bonus);music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);stage_complete_screen(score);goto title_again;}unsigned following=zuma_next_stage((unsigned)level,LEVEL_COUNT);
+    if(zuma&&done){input_game(0);finished=1;unsigned bonus=zuma_clear_bonus(clear_distance);score+=bonus;if(mode==1){unsigned lives=zuma_award_lives(score,&progress.life_milestone,progress.lives);if(lives>progress.lives){progress.lives=lives;effect(SFX_EXTRA_LIFE);}}logf_("Provisional clear bonus: %u",bonus);music_stop();ambience_stop();effect(CLEAR);if(mode==2){challenge_record((unsigned)level,score);stage_complete_screen(score);goto title_again;}unsigned following=zuma_next_stage((unsigned)level,LEVEL_COUNT);
      int victory=following==LEVEL_COUNT;
      if(!victory)unlock_stage(following);
      if(score>progress.best)progress.best=score;
@@ -1701,9 +1753,13 @@ int game_main(void){
     saved.fire_age=fire_age;saved.stage_age=stage_age;saved.angle=wrap_pi(angle);saved.jewel=jewel;saved.projectile=projectile;saved.vel=vel;
     memcpy(saved.chains,chains,sizeof chains);
     if(score>progress.best)progress.best=score;
-    progress_save(progress);
-    if(resume_valid(&saved,(unsigned)level,start_score,progress.lives)&&resume_write("zuma.resume","zuma.resume.tmp",&saved,sizeof saved))logf_("Saved stage %u",stages[level].id);
-    else logf_("Unable to save in-stage state; stage checkpoint retained");
+    if(resume_valid(&saved,(unsigned)level,start_score,progress.lives)){
+     if(progress_commit(progress,&saved))logf_("Saved stage %u",stages[level].id);
+     else logf_("Unable to save in-stage state; previous save retained");
+    }else{
+     logf_("Invalid live state; saving stage checkpoint instead");
+     progress_save(progress);
+    }
    }
    release_effects();zip_close(z);return 0;
   }
