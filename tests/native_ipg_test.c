@@ -67,6 +67,10 @@ int main(int argc,char **argv){
    for(int j=1;j<pn[t];j++){
     float dx=path[t][j].x-path[t][j-1].x,dy=path[t][j].y-path[t][j-1].y;
     assert(dx*dx+dy*dy<16);
+    active_track=t;
+    P half=pos(j-0.5f);
+    assert(fabs_(half.x-(path[t][j].x+path[t][j-1].x)*0.5f)<0.001f);
+    assert(fabs_(half.y-(path[t][j].y+path[t][j-1].y)*0.5f)<0.001f);
    }
   }
   memcpy(fb,bg,sizeof bg);

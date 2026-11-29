@@ -18,6 +18,14 @@ unsigned chain_choose_color(unsigned mask,unsigned colors,unsigned draw);
 /* Mark all visible ball centers within a circular blast. Returns the count
  * of newly marked balls; previously marked entries are retained. */
 typedef struct {float x,y;} ChainPoint;
+/* Fractional track coordinate; clamp outside the sampled path. */
+ChainPoint chain_track_point(const ChainPoint *path,int count,float distance);
+/* True only for visible on-track centers (not tunnels or off-track). */
+int chain_track_visible(const unsigned char *hidden,int count,float distance);
+/* Earliest collision with a ball moving along sampled track segments.
+ * Both projectile and track movement span the same normalized frame. */
+float chain_track_hit(const ChainPoint *path,const unsigned char *hidden,int count,
+ float from,float to,ChainPoint shot_from,ChainPoint shot_to,float radius);
 unsigned chain_mark_blast(const ChainPoint *points,const unsigned char *visible,
  unsigned char *marked,int count,ChainPoint center,float radius);
 #endif

@@ -101,3 +101,60 @@ unsigned chain_mark_blast(const ChainPoint *points,const unsigned char *visible,
  }
  return added;
 }
+
+ChainPoint chain_track_point(const ChainPoint *path,int n,float d){
+ if(n<=0)return (ChainPoint){0,0};
+ if(d<=0)return path[0];
+ if(d>=n-1)return path[n-1];
+ int i=(int)d;float f=d-i;
+ return (ChainPoint){path[i].x+(path[i+1].x-path[i].x)*f,
+                     path[i].y+(path[i+1].y-path[i].y)*f};
+}
+int chain_track_visible(const unsigned char *hidden,int n,float d){
+ return d>=0&&d<n&&(!hidden||!hidden[(int)d]);
+}
+static float maxf(float a,float b){return a>b?a:b;}
+static float absf(float v){return v<0?-v:v;}
+static float relative_hit(ChainPoint a,ChainPoint b,ChainPoint p,ChainPoint q,float r){
+ float x=a.x-p.x,y=a.y-p.y;
+ float vx=(b.x-a.x)-(q.x-p.x),vy=(b.y-a.y)-(q.y-p.y);
+ if(absf(x)>r+absf(vx)||absf(y)>r+absf(vy))return -1;
+ return chain_hit_time(x,y,vx,vy,r);
+}
+static ChainPoint lerp(ChainPoint a,ChainPoint b,float t){
+ return (ChainPoint){a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t};
+}
+float chain_track_hit(const ChainPoint *path,const unsigned char *hidden,int n,
+ float from,float to,ChainPoint a,ChainPoint b,float r){
+ if(n<=0||r<=0)return -1;
+ float travel=to-from;
+ if(travel==0){
+  if(!chain_track_visible(hidden,n,from))return -1;
+  ChainPoint p=chain_track_point(path,n,from);
+  return relative_hit(a,b,p,p,r);
+ }
+ float low=maxf(0,minf(from,to)),high=minf((float)n,maxf(from,to));
+ if(low>high||low>=n||high<0)return -1;
+ /* Walk the actual path segments, not a chord across a bend. Clip each
+  * segment to this frame's movement and to the visible sample interval. */
+ int first=(int)low,last=(int)high;
+ if(last>=n)last=n-1;
+ float best=2;
+ for(int i=first;i<=last;i++){
+  if(hidden&&hidden[i])continue;
+  float u=(maxf(low,(float)i)-from)/travel;
+  float v=(minf(high,(float)(i+1))-from)/travel;
+  float start=maxf(0,minf(u,v)),end=minf(1,maxf(u,v));
+  if(start>end||start>=best)continue;
+  float d0=from+travel*start,d1=from+travel*end;
+  if(start==end&&!chain_track_visible(hidden,n,d0))continue;
+  ChainPoint p=chain_track_point(path,n,d0),q=chain_track_point(path,n,d1);
+  float hit=relative_hit(lerp(a,b,start),lerp(a,b,end),p,q,r);
+  if(hit<0)continue;
+  /* Do not accept a tangent exactly at the exit into a hidden interval. */
+  if(hit>=1&&!chain_track_visible(hidden,n,d1))continue;
+  float at=start+(end-start)*hit;
+  if(at<best)best=at;
+ }
+ return best<=1?best:-1;
+}

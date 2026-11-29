@@ -15,6 +15,25 @@ int main(void){
  assert(chain_hit_time(-50,21,100,0,20)<0);
  assert(chain_hit_time(-50,0,-100,0,20)<0);
  assert(chain_hit_time(-50,0,10,0,20)<0);
+ /* Moving target collision, curved path interpolation and tunnel clipping. */
+ ChainPoint route[]={{0,0},{10,0},{10,10},{20,10},{30,10}};
+ unsigned char tunnel[]={0,1,0,0,0};
+ ChainPoint interp=chain_track_point(route,5,1.5f);
+ near(interp.x,10);near(interp.y,5);
+ near(chain_track_point(route,5,-1).x,0);
+ near(chain_track_point(route,5,5).x,30);
+ assert(!chain_track_visible(tunnel,5,-0.1f));
+ assert(!chain_track_visible(tunnel,5,1.2f));
+ assert(!chain_track_visible(tunnel,5,5));
+ near(chain_track_hit(route,0,5,0,1,(ChainPoint){20,0},(ChainPoint){0,0},2),0.6f);
+ /* The chord between endpoints would miss the corner at (10,0). */
+ near(chain_track_hit(route,0,5,0,2,(ChainPoint){10,0},(ChainPoint){10,0},1),0.45f);
+ assert(chain_track_hit(route,tunnel,5,1,2,(ChainPoint){10,5},(ChainPoint){10,5},1)<0);
+ near(chain_track_hit(route,tunnel,5,1,3,(ChainPoint){10,10},(ChainPoint){10,10},1),0.5f);
+ near(chain_track_hit(route,tunnel,5,3,1,(ChainPoint){15,10},(ChainPoint){15,10},1),0.2f);
+ assert(chain_track_hit(route,tunnel,5,1.5f,1.5f,(ChainPoint){10,5},(ChainPoint){10,5},1)<0);
+ near(chain_track_hit(route,tunnel,5,-1,0.5f,(ChainPoint){0,0},(ChainPoint){0,0},1),2.0f/3);
+ assert(chain_track_hit(route,tunnel,5,0,1,(ChainPoint){11,0},(ChainPoint){11,0},1)<0);
  int lo,hi;
  unsigned char colors[]={2,2,2,1,1,1,1};
  float distances[]={180,160,140,100,80,60,20};

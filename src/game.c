@@ -18,7 +18,7 @@
 #include <string.h>
 #define MAX_PATH 4096
 #define MAX_BALL 96
-typedef struct {float x,y;} P;
+typedef ChainPoint P;
 static P path[2][MAX_PATH],frog,bonus_sites[4];
 static unsigned bonus_site_count;
 static int pn[2],tracks,active_track;
@@ -314,7 +314,7 @@ static int load(Zip *z,int level){
  free(a);free(g);if(ok)cached_map=(int)map;return ok;
 }
 static int covered(float d){return d>=0&&hidden[active_track][clampi((int)d,0,pn[active_track]-1)];}
-static P pos(float d){return path[active_track][clampi((int)d,0,pn[active_track]-1)];}
+static P pos(float d){return chain_track_point(path[active_track],pn[active_track],d);}
 static uint32_t marble_frames[6][10][17*17];
 static int marble_ready;
 static uint32_t frog_art[6][52*52],skull_art[8][44*44],skull_ring[44*44];
@@ -1301,7 +1301,7 @@ int game_main(void){
     if(jewel_wait<=0){jewel_wait=18;if(!zuma&&bonus_site_count&&zuma_coin_points(stages[level].id/10)){random_color();jewel=bonus_sites[seed%bonus_site_count];jewel_life=6;effect(SFX_JEWEL);}}
     
     int lost=0,done=1,hit_track=-1,hit_index=-1;
-    float hit_time=2,gap_time=2;
+    float hit_time=2,gap_time=2,hit_dist=0;
     for(active_track=0;active_track<tracks;active_track++){
     struct Chain *chain=&chains[active_track];
     unsigned char *balls=chain->balls,*power=chain->power;
@@ -1312,6 +1312,9 @@ int game_main(void){
     float speed=20+stages[level].speed;
     float movement=dt*(reverse>0?-32:slow>0?10:speed);
     float *dist=chain->dist;
+    int old_count=count;
+    float old_dist[MAX_BALL];
+    if(shot)for(int i=0;i<count;i++)old_dist[i]=dist[i]+chain->offset[i];
     chain->insert_delay=clampf(chain->insert_delay-dt,0,1);
     for(int i=0;i<count;i++){if(power[i]){chain->power_life[i]-=dt;if(chain->power_life[i]<=0)power[i]=NORMAL;}dist[i]+=movement;float step=dt*180;chain->offset[i]=clampf(chain->offset[i],-100,100);if(chain->offset[i]>0)chain->offset[i]=clampf(chain->offset[i]-step,0,100);else chain->offset[i]=clampf(chain->offset[i]+step,-100,0);}
     /* Matching ends pull the leading contiguous segment backward.
@@ -1342,12 +1345,15 @@ int game_main(void){
      }
      for(int i=0;i<count;i++){
       float visible=dist[i]+chain->offset[i];
-      if(visible<0||covered(visible))continue;
-      P p=pos(visible);float dx=previous.x-p.x,dy=previous.y-p.y;
-      /* Cheap swept AABB rejection before quadratic intersection. */
-      if(dx>20+fabs_(vx)||dx< -20-fabs_(vx)||dy>20+fabs_(vy)||dy< -20-fabs_(vy))continue;
-      float along=chain_hit_time(dx,dy,vx,vy,20);
-      if(along>=0&&along<hit_time){hit_time=along;hit_track=active_track;hit_index=i;}
+      float from=i<old_count?old_dist[i]:visible;
+      /* New spawns exist only at the end of this simulation step. */
+      float along=chain_track_hit(path[active_track],hidden[active_track],pn[active_track],
+       from,visible,i<old_count?previous:projectile,projectile,20);
+      if(i>=old_count&&along>=0)along=1;
+      if(along>=0&&along<hit_time){
+       hit_time=along;hit_track=active_track;hit_index=i;
+       hit_dist=from+(visible-from)*along;
+      }
      }
     }
     }
@@ -1375,7 +1381,7 @@ int game_main(void){
      projectile.y=previous.y+(projectile.y-previous.y)*hit_time;
      shot=0;
      /* Use the same animated track coordinate as swept collision detection. */
-     float impact_dist=dist[i]+chain->offset[i];
+     float impact_dist=hit_dist;
      P ahead=pos(impact_dist+10),behind=pos(impact_dist-10);
      float ax=ahead.x-projectile.x,ay=ahead.y-projectile.y,bx=behind.x-projectile.x,by=behind.y-projectile.y;
      if(ax*ax+ay*ay>bx*bx+by*by)i++;
