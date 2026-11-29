@@ -108,3 +108,55 @@ void recon_coins(uint32_t out[COIN_FRAMES][COIN_SIDE*COIN_SIDE]){
   out[f][y*COIN_SIDE+x]=c;
  }
 }
+
+/* The supplied first-temple footage shows a pink/brown stone facade with
+ * three openings, stepped plinth, and arched middle entrance.  Unlike the
+ * later green shrine, its background facade was not recovered in the IPG.
+ * Draw the missing masonry only; the door overlays come from the IPG. */
+void recon_first_shrine(uint32_t *out){
+ for(int y=129;y<212;y++)for(int x=91;x<231;x++){
+  int edge=12;
+  if(y>=191)edge=(211-y)/2;
+  if(y<142)edge=17;
+  if(x<91+edge||x>=231-edge)continue;
+  int course=(y-129)/7;
+  int bx=(x+(course&1)*12)/24;
+  int grain=(int)(noise(x,y)%15)-7;
+  uint32_t rgb=shade(mix(0x77504e,0xd59a88,noise(bx,course)%170),grain);
+  if(y>=191){
+   int row=(y-191)%5;
+   rgb=shade(0xaa7064,grain+(row==0?35:row==4?-35:0));
+  }else if(y<=141){
+   rgb=shade(0xbd897e,grain+((y-129)%6==0?25:-8));
+  }else if((y-129)%7==0||(x+(course&1)*12)%24==0){
+   rgb=shade(0x553a3b,grain);
+  }else if((y-129)%7==1){
+   rgb=shade(0xd7a294,grain);
+  }
+  /* Dark recessed door openings; their exact silhouettes are supplied
+   * by the decoded original overlays. */
+  if((x>=111&&x<138&&y>=158&&y<187)||
+     (x>=147&&x<173&&y>=145&&y<187)||
+     (x>=184&&x<210&&y>=159&&y<187))
+   rgb=shade(0x34262a,grain);
+  out[y*RECON_W+x]=rgb;
+ }
+}
+unsigned recon_door_state(unsigned temple,unsigned door,int lit){
+ if(temple<1||temple>12||door>=3)return 2;
+ unsigned selected=(temple-1)%3;
+ return door>selected?2u:door==selected&&lit?1u:0u;
+}
+uint32_t recon_glow(uint32_t dst,uint32_t src){
+ unsigned a=src>>24;
+ uint32_t out=dst&0xff000000u;
+ for(unsigned shift=0;shift<24;shift+=8){
+  unsigned v=((dst>>shift)&255)+(((src>>shift)&255)*a+127)/255;
+  if(v>255)v=255;
+  out|=(uint32_t)v<<shift;
+ }
+ return out;
+}
+int recon_blast_frame(float age){
+ return age>=0&&age<0.5f?(int)(age*20.0f):-1;
+}

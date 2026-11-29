@@ -1,0 +1,7 @@
+# F24 — Temple transitions and explosion effects
+
+Reinspection of the user's original Zuma IPG identifies aBST 8 IDs 510–519 as ten 64x64 black-backed glowing explosion frames, and aBST 1–3 as twelve corresponding normal, illuminated and dark door pieces. The green shrine 414 has openings at its top. The first-temple video shows a pink stone facade, not this green shrine. The code now reconstructs that missing facade from deterministic pixel geometry for the first three temples and uses the recovered green shrine for the others. Placement and grouping remain inferred, not an exact reconstruction of all four original temple scenes. The initial title and splash are unchanged.
+
+Bomb detonation uses the recovered ten-frame additive glow sequence (black does not obscure the map), in a separate four-slot pool so a simultaneous match burst cannot immediately overwrite it. It adds 160 KiB of static art storage, with no per-frame allocation; a maximum of four active glows are drawn. Blast radius, scoring and collision rules are unchanged. The stage-complete sequence keeps the frog, skull and final burst visible as the original localized lettering appears, rather than immediately replacing them with a bare map. Animation rate is provisional.
+
+Host tests cover masonry determinism, door states, saturating additive blending, and animation frame bounds. The opt-in native IPG probe checks sprite decoding, illuminated-vs-dark temple frame differences and blast expiry. The native probe with the actual IPG and physical device performance are still pending.

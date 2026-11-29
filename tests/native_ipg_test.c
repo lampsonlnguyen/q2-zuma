@@ -39,7 +39,7 @@ int main(int argc,char **argv){
  load_marbles(z);assert(marble_ready&&frog_ready&&skull_ready&&skull_ring_ready);
  assert(frog_frames==FROG_POSES&&aim_ready);
  assert(load_hud(z)&&menu_load(z));
- load_special(z);assert(power_ready&&burst_ready&&shadow_ready&&sparkle_ready&&temple_ready);
+ load_special(z);assert(power_ready&&burst_ready&&shadow_ready&&sparkle_ready&&temple_ready&&blast_ready);
  render_cache_init();
  unsigned size=0;uint8_t *splash=zip_read(z,"Zuma.raw.lcd5",&size);
  assert(splash_draw(splash,size,fb,VIEW_W,VIEW_H));
@@ -52,6 +52,16 @@ int main(int argc,char **argv){
  dlabel("EXIT & SAVE",187,112,236,2,0xffdd58);
  dialog_button(2,187,236,1);
  assert(frame_hash()!=title_hash);
+ temple_backdrop=malloc(RECON_W*RECON_H*sizeof *temple_backdrop);assert(temple_backdrop);
+ recon_temple(temple_backdrop);recon_first_shrine(temple_backdrop);
+ temple_draw(1,0);unsigned temple_hash=frame_hash();temple_draw(1,1);
+ assert(frame_hash()!=temple_hash);
+ recon_temple(temple_backdrop);temple_draw(10,0);temple_hash=frame_hash();temple_draw(10,1);
+ assert(frame_hash()!=temple_hash);free(temple_backdrop);temple_backdrop=0;
+ memset(fb,0,VIEW_W*VIEW_H*sizeof *fb);
+ unsigned empty_hash=frame_hash();spawn_blast((P){187,160});draw_blasts();
+ assert(frame_hash()!=empty_hash);update_bursts(0.5f);
+ memset(fb,0,VIEW_W*VIEW_H*sizeof *fb);draw_blasts();assert(frame_hash()==empty_hash);
  unsigned dual=0,temples=0,previous_temple=0;
  for(unsigned i=0;i<LEVEL_COUNT;i++){
   unsigned temple=stages[i].id/10;
