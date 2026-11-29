@@ -38,6 +38,12 @@ int main(int argc,char **argv){
  assert(load_catalog(z)&&LEVEL_COUNT==76);
  load_marbles(z);assert(marble_ready&&frog_ready&&skull_ready&&skull_ring_ready);
  assert(frog_frames==FROG_POSES&&aim_ready);
+ /* Confirm direct decoding/scaling uses exactly the original sampling. */
+ unsigned msize=0,mw,mh;Resource mb;
+ uint8_t *mp=zip_read(z,"zuma_game.ro",&msize);assert(mp&&ro_get(mp,msize,"aBST",9,&mb));
+ uint32_t raw[17*17],scaled[20*20];
+ assert(ro_sprite(mb,100,raw,17*17,&mw,&mh)&&mw==17&&mh==17);
+ render_scale(scaled,20,20,raw,17,17);assert(!memcmp(scaled,scaled_marbles[0][0],sizeof scaled));free(mp);
  assert(load_hud(z)&&menu_load(z));
  load_special(z);assert(power_ready&&burst_ready&&shadow_ready&&sparkle_ready&&temple_ready&&blast_ready);
  render_cache_init();
@@ -45,7 +51,7 @@ int main(int argc,char **argv){
  assert(splash_draw(splash,size,fb,VIEW_W,VIEW_H));
  free(splash);
  unsigned splash_hash=frame_hash();
- memcpy(fb,title_bg,sizeof title_bg);
+ menu_background(title_bg);
  for(int i=0;i<6;i++)menu_button((unsigned)i,i,i==0,1);
  unsigned title_hash=frame_hash();assert(title_hash!=splash_hash);
  dialog_panel();
@@ -78,6 +84,8 @@ int main(int argc,char **argv){
    for(int j=1;j<pn[t];j++){
     float dx=path[t][j].x-path[t][j-1].x,dy=path[t][j].y-path[t][j-1].y;
     assert(dx*dx+dy*dy<16);
+    const ChainBounds *box=&path_bounds[t][j/CHAIN_BOUND_BLOCK];
+    assert(path[t][j].x>=box->minx&&path[t][j].x<=box->maxx&&path[t][j].y>=box->miny&&path[t][j].y<=box->maxy);
     active_track=t;
     P half=pos(j-0.5f);
     assert(fabs_(half.x-(path[t][j].x+path[t][j-1].x)*0.5f)<0.001f);

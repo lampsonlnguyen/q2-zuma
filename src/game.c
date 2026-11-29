@@ -21,6 +21,7 @@
 #define MAX_BALL 96
 typedef ChainPoint P;
 static P path[2][MAX_PATH],frog,bonus_sites[4];
+static ChainBounds path_bounds[2][CHAIN_BOUND_COUNT(MAX_PATH)];
 static unsigned bonus_site_count;
 static int pn[2],tracks,active_track;
 static unsigned char hidden[2][MAX_PATH];
@@ -333,14 +334,18 @@ static int load(Zip *z,int level){
     path[t][pn[t]++]=(P){p.x+dx*j/steps,p.y+dy*j/steps};
    }
   }
-  for(int t=0;t<tracks;t++)if(pn[t]<300)ok=0;
+  for(int t=0;t<tracks;t++){
+   if(pn[t]<300)ok=0;
+   if(ok)chain_build_bounds(path[t],pn[t],path_bounds[t]);
+  }
   logf_("Stage %u map %u: %d tracks, %d/%d samples, valid %d",stages[level].id,stages[level].map,tracks,pn[0],pn[1],ok);
  }
  free(a);free(g);if(ok)cached_map=(int)map;return ok;
 }
 static int covered(float d){return d>=0&&hidden[active_track][clampi((int)d,0,pn[active_track]-1)];}
 static P pos(float d){return chain_track_point(path[active_track],pn[active_track],d);}
-static uint32_t marble_frames[6][10][17*17];
+/* Decode one source frame at a time; retain only the scaled gameplay art. */
+static uint32_t scaled_marbles[6][10][20*20];
 static int marble_ready;
 static uint32_t frog_art[FROG_POSES][52*52],skull_art[8][44*44],skull_ring[44*44];
 static uint32_t aim_dot[6][7*7];
@@ -352,8 +357,11 @@ static void load_marbles(Zip *z){
  unsigned n=0,w,h;uint8_t *p=zip_read(z,"zuma_game.ro",&n);Resource bank;
  static const unsigned base[]={100,125,200,150,175,225};
  marble_ready=p&&ro_get(p,n,"aBST",9,&bank);
- for(unsigned c=0;c<6&&marble_ready;c++)for(unsigned f=0;f<10;f++)
-  if(!ro_sprite(bank,base[c]+f,marble_frames[c][f],17*17,&w,&h)||w!=17||h!=17){marble_ready=0;break;}
+ uint32_t source[17*17];
+ for(unsigned c=0;c<6&&marble_ready;c++)for(unsigned f=0;f<10;f++){
+  if(!ro_sprite(bank,base[c]+f,source,17*17,&w,&h)||w!=17||h!=17){marble_ready=0;break;}
+  render_scale(scaled_marbles[c][f],20,20,source,17,17);
+ }
  /* Original 7x7 bright dots, color order matched to the marble atlas. */
  static const unsigned dot_id[]={363,364,367,365,366,368};
  aim_ready=p&&ro_get(p,n,"aBST",9,&bank);
@@ -392,7 +400,6 @@ static void load_marbles(Zip *z){
 typedef struct {const uint32_t *source;int angle;unsigned age;uint32_t px[ROT_SIDE*ROT_SIDE];} RotCache;
 static RotCache rotations[ROT_SLOTS];
 static unsigned rotation_age,rotation_hits,rotation_misses;
-static uint32_t scaled_marbles[6][10][20*20];
 static uint32_t shadow_px[19*19];
 static unsigned roll_frame;
 static uint32_t original_shadow[17*17];
@@ -423,9 +430,6 @@ static void rgba_blit(const uint32_t *src,int w,int h,int x,int y){
  }
 }
 static void render_cache_init(void){
- for(int c=0;c<6;c++)for(int f=0;f<10;f++)
-  for(int y=0;y<20;y++)for(int x=0;x<20;x++)
-   scaled_marbles[c][f][y*20+x]=marble_frames[c][f][(y*17/20)*17+x*17/20];
  for(int y=-9;y<=9;y++)for(int x=-9;x<=9;x++){
   int d=x*x+y*y;
   shadow_px[(y+9)*19+x+9]=(uint32_t)(d<=49?74:d<=81?45:0)<<24;
@@ -508,8 +512,11 @@ static void load_special(Zip *z){
     temple_ready=ro_sprite(bank,369+12*state+9*group+i,temple_doors[state][group][i],33*42,&w,&h)&&w==door_w[group][i]&&h==door_h[group][i];
  }
  blast_ready=p&&ro_get(p,n,"aBST",8,&bank);
- for(unsigned i=0;i<BLAST_FRAMES&&blast_ready;i++)
+ for(unsigned i=0;i<BLAST_FRAMES&&blast_ready;i++){
   blast_ready=ro_sprite(bank,510+i,blast_art[i],BLAST_SIDE*BLAST_SIDE,&w,&h)&&w==BLAST_SIDE&&h==BLAST_SIDE;
+  if(blast_ready)for(unsigned j=0;j<BLAST_SIDE*BLAST_SIDE;j++)
+   blast_art[i][j]=recon_glow(0,blast_art[i][j]);
+ }
  logf_("Original explosion animation: %s",blast_ready?"loaded":"unavailable");
  recon_coins(coin_art);
  /* Allocate the landscape only while entering a temple, not during gameplay. */
@@ -544,17 +551,14 @@ static void draw_blasts(void){
     uint32_t src=blast_art[frame][y*BLAST_SIDE+x];
     if(src&0xffffffu){
      uint32_t *dst=fb+yy*VIEW_W+xx;
-     *dst=recon_glow(*dst,src);
+     *dst=render_add_rgb(*dst,src);
     }
    }
   }
  }
 }
 static void draw_special(const uint32_t *src,int size,int cx,int cy){
- for(int y=0;y<size;y++)for(int x=0;x<size;x++){
-  uint32_t v=src[y*size+x];unsigned alpha=v>>24;
-  if(alpha)pixel(cx+x-size/2,cy+y-size/2,v,alpha+(alpha==255));
- }
+ rgba_blit(src,size,size,cx-size/2,cy-size/2);
 }
 static void draw_bursts(void){
  for(int i=0;i<32;i++)if(bursts[i].age>0){
@@ -801,7 +805,7 @@ static MenuArt menu_art[6];
 static uint32_t stage_letters[5][19*40];
 static const int stage_letter_width[]={18,13,19,18,15};
 static int stage_letters_ready;
-static uint32_t title_bg[VIEW_W*VIEW_H],dialog_bg[VIEW_W*VIEW_H],original_buttons[3][83*24],original_buttons_idle[3][83*24],instructions_art[240*21],dialog_crest[76*68],gameover_art[240*20],scores_art[240*21],complete_art[240*40],victory_art[240*26],stats_art[240*20],credits_art[240*20];
+static uint32_t title_bg[ORIGINAL_W*ORIGINAL_H],dialog_bg[ORIGINAL_W*ORIGINAL_H],original_buttons[3][83*24],original_buttons_idle[3][83*24],instructions_art[240*21],dialog_crest[76*68],gameover_art[240*20],scores_art[240*21],complete_art[240*40],victory_art[240*26],stats_art[240*20],credits_art[240*20];
 enum {TITLE_X=ORIGINAL_X,TITLE_Y=ORIGINAL_Y,TITLE_W=ORIGINAL_W,TITLE_H=ORIGINAL_H};
 static const int menu_rows[]={23,58,87,114,143,176};
 static int menu_x(int x){return TITLE_X+x*TITLE_W/320;}
@@ -825,14 +829,17 @@ static int menu_load(Zip *z){
  ok=ok&&p&&ro_get(p,n,"aPLN",1,&r)&&r.size==532+320*240*2;
  if(ok)for(int y=0;y<TITLE_H;y++)for(int x=0;x<TITLE_W;x++){
   const uint8_t *s=r.data+532+2*((y*240/TITLE_H)*320+x*320/TITLE_W);unsigned v=((unsigned)s[0]<<8)|s[1];
-  title_bg[(y+TITLE_Y)*VIEW_W+x+TITLE_X]=(((v>>12)&15)*17<<16)|(((v>>8)&15)*17<<8)|(((v>>4)&15)*17);
+  title_bg[y*TITLE_W+x]=(((v>>12)&15)*17<<16)|(((v>>8)&15)*17<<8)|(((v>>4)&15)*17);
  }
  ok=ok&&ro_get(p,n,"aPLN",2,&r)&&r.size==532+320*240*2;
  if(ok)for(int y=0;y<TITLE_H;y++)for(int x=0;x<TITLE_W;x++){
   const uint8_t *s=r.data+532+2*((y*240/TITLE_H)*320+x*320/TITLE_W);unsigned v=((unsigned)s[0]<<8)|s[1];
-  dialog_bg[(y+TITLE_Y)*VIEW_W+x+TITLE_X]=(((v>>12)&15)*17<<16)|(((v>>8)&15)*17<<8)|(((v>>4)&15)*17);
+  dialog_bg[y*TITLE_W+x]=(((v>>12)&15)*17<<16)|(((v>>8)&15)*17<<8)|(((v>>4)&15)*17);
  }
  free(p);logf_("Original menu artwork: %s",ok?"loaded":"unavailable");return ok;
+}
+static void menu_background(const uint32_t *src){
+ render_place(fb,VIEW_W,VIEW_H,src,TITLE_W,TITLE_H,TITLE_X,TITLE_Y);
 }
 static void menu_button(unsigned id,int row,int selected,int title){
  const MenuArt *m=&menu_art[id];
@@ -855,7 +862,7 @@ static int menu_choose(const unsigned *ids,int n,int title){
   music_poll();
   if(dirty){
    if(title){
-    memcpy(fb,title_bg,sizeof title_bg);
+    menu_background(title_bg);
    }else {memcpy(fb,bg,sizeof bg);darken(170);}
    for(int i=0;i<n;i++)menu_button(ids[i],i,i==selected,title);
    present(fb);dirty=0;
@@ -1039,7 +1046,7 @@ static void stage_complete_screen(unsigned score){
  }
 }
 static void summary_screen(const uint32_t *art,int h,unsigned score){
- memcpy(fb,dialog_bg,sizeof dialog_bg);darken(120);
+ menu_background(dialog_bg);darken(120);
  hud_blit(art,240,h,67,100,240,h,240);
  number(score,187-number_width(score)/2,160);hud_blit(original_buttons[2],83,24,146,238,83,24,83);present(fb);wait_key();
 }
@@ -1047,7 +1054,7 @@ static void summary_screen(const uint32_t *art,int h,unsigned score){
  * and purple selected buttons. Exact original layout code is unavailable.
  * Use original secondary background and button resources instead of title art. */
 static void dialog_panel(void){
- memcpy(fb,dialog_bg,sizeof dialog_bg);darken(100);
+ menu_background(dialog_bg);darken(100);
  rect(43,47,289,226,0x342e22,256);
  rect_frame(43,47,289,226,0xd09854,256);
  rect(46,50,283,220,0x9b9884,256);
@@ -1513,8 +1520,8 @@ int game_main(void){
       float visible=dist[i]+chain->offset[i];
       float from=i<old_count?old_dist[i]:visible;
       /* New spawns exist only at the end of this simulation step. */
-      float along=chain_track_hit(path[active_track],hidden[active_track],pn[active_track],
-       from,visible,i<old_count?previous:projectile,projectile,20);
+      float along=chain_track_hit_fast(path[active_track],hidden[active_track],pn[active_track],
+       path_bounds[active_track],from,visible,i<old_count?previous:projectile,projectile,20);
       if(i>=old_count&&along>=0)along=1;
       if(along>=0&&along<hit_time){
        hit_time=along;hit_track=active_track;hit_index=i;

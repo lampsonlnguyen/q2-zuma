@@ -18,6 +18,14 @@ unsigned chain_choose_color(unsigned mask,unsigned colors,unsigned draw);
 /* Mark all visible ball centers within a circular blast. Returns the count
  * of newly marked balls; previously marked entries are retained. */
 typedef struct {float x,y;} ChainPoint;
+#define CHAIN_BOUND_BLOCK 16
+#define CHAIN_BOUND_COUNT(n) (((n)+CHAIN_BOUND_BLOCK-1)/CHAIN_BOUND_BLOCK)
+typedef struct {float minx,miny,maxx,maxy;} ChainBounds;
+/* Each block bounds its original samples. Include the next sample's block
+ * when testing fractional intervals. Caller supplies CHAIN_BOUND_COUNT(n). */
+void chain_build_bounds(const ChainPoint *path,int n,ChainBounds *bounds);
+float chain_track_hit_fast(const ChainPoint *path,const unsigned char *hidden,int n,
+ const ChainBounds *bounds,float from,float to,ChainPoint a,ChainPoint b,float radius);
 /* Fractional track coordinate; clamp outside the sampled path. */
 ChainPoint chain_track_point(const ChainPoint *path,int count,float distance);
 /* True only for visible on-track centers (not tunnels or off-track). */

@@ -158,3 +158,45 @@ float chain_track_hit(const ChainPoint *path,const unsigned char *hidden,int n,
  }
  return best<=1?best:-1;
 }
+
+void chain_build_bounds(const ChainPoint *path,int n,ChainBounds *bounds){
+ for(int i=0;i<n;i+=CHAIN_BOUND_BLOCK){
+  ChainPoint p=path[i];
+  ChainBounds b={p.x,p.y,p.x,p.y};
+  int end=i+CHAIN_BOUND_BLOCK<n?i+CHAIN_BOUND_BLOCK:n;
+  for(int j=i+1;j<end;j++){
+   p=path[j];b.minx=minf(b.minx,p.x);b.miny=minf(b.miny,p.y);
+   b.maxx=maxf(b.maxx,p.x);b.maxy=maxf(b.maxy,p.y);
+  }
+  bounds[i/CHAIN_BOUND_BLOCK]=b;
+ }
+}
+float chain_track_hit_fast(const ChainPoint *path,const unsigned char *hidden,int n,
+ const ChainBounds *bounds,float from,float to,ChainPoint a,ChainPoint b,float radius){
+ if(n<=0||radius<=0)return -1;
+ float low=minf(from,to),high=maxf(from,to);
+ if(high<0||low>=n)return -1;
+ /* Conservative broad phase: include both endpoints of every interpolation
+  * segment, even at a block boundary. No approximation of collision time. */
+ if(bounds){
+  int first=(int)maxf(0,low)/CHAIN_BOUND_BLOCK;
+  int last=(int)minf((float)(n-1),high+1)/CHAIN_BOUND_BLOCK;
+  float minx=minf(a.x,b.x)-radius-0.01f,maxx=maxf(a.x,b.x)+radius+0.01f;
+  float miny=minf(a.y,b.y)-radius-0.01f,maxy=maxf(a.y,b.y)+radius+0.01f;
+  int possible=0;
+  for(int i=first;i<=last;i++){
+   const ChainBounds *q=&bounds[i];
+   /* Interpolation may bridge adjacent blocks. Union neighboring bounds,
+    * rather than testing disjoint rectangles independently. */
+   float x0=q->minx,y0=q->miny,x1=q->maxx,y1=q->maxy;
+   if(i<last){
+    const ChainBounds *next=&bounds[i+1];
+    x0=minf(x0,next->minx);y0=minf(y0,next->miny);
+    x1=maxf(x1,next->maxx);y1=maxf(y1,next->maxy);
+   }
+   if(x1>=minx&&x0<=maxx&&y1>=miny&&y0<=maxy){possible=1;break;}
+  }
+  if(!possible)return -1;
+ }
+ return chain_track_hit(path,hidden,n,from,to,a,b,radius);
+}

@@ -88,5 +88,24 @@ int main(void){
  unsigned char ov[]={1,1},om[]={0,0};
  assert(chain_mark_blast(other_track,ov,om,2,(ChainPoint){0,0},50)==1);
  assert(om[0]&&!om[1]);
+ /* Compare the optimized broad phase against the exact original sweep,
+  * including reverse travel, hidden intervals, partial blocks and corners. */
+ ChainPoint curve[49];unsigned char hide[49];
+ ChainBounds bounds[CHAIN_BOUND_COUNT(49)];
+ for(int i=0;i<49;i++){curve[i]=(ChainPoint){(float)(i%17)*3,(float)(i/17)*13+(i%5)};hide[i]=(unsigned char)(i%7==3);}
+ chain_build_bounds(curve,49,bounds);
+ unsigned rng=17;
+ for(int i=0;i<12000;i++){
+  float v[6];for(int j=0;j<6;j++){rng=rng*1664525u+1013904223u;v[j]=(float)((rng>>16)%240-0u)*0.25f-10;}
+  ChainPoint a={v[2],v[3]},b={v[4],v[5]};
+  float exact=chain_track_hit(curve,hide,49,v[0],v[1],a,b,4);
+  assert(chain_track_hit_fast(curve,hide,49,bounds,v[0],v[1],a,b,4)==exact);
+ }
+ /* A segment crossing block 0/1 must not be rejected between their AABBs. */
+ ChainPoint bridge[17];for(int i=0;i<16;i++)bridge[i]=(ChainPoint){0,0};
+ bridge[16]=(ChainPoint){100,0};ChainBounds bb[CHAIN_BOUND_COUNT(17)];
+ chain_build_bounds(bridge,17,bb);
+ ChainPoint mid={50,0};
+ assert(chain_track_hit_fast(bridge,0,17,bb,15,16,mid,mid,1)==chain_track_hit(bridge,0,17,15,16,mid,mid,1));
  return 0;
 }

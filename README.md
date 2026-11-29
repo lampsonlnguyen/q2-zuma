@@ -25,3 +25,7 @@ Use [the F19 test matrix](docs/f19-hardware-validation.md) with Beta 5. Copy `.z
 ### Save recovery (F26, development)
 
 The checked `zuma.save` includes the stage checkpoint and optional live snapshot in one atomic record. `zuma.save.bak` is a stage-only recovery copy. Older checkpoint and separate resume files are imported; a successful new-format save removes the old resume. Back up the entire `.zuma` directory before downgrading. Older builds read only the checkpoint prefix, not the embedded snapshot. Settings, scores and unlocks also use checked atomic writes. See [save format and recovery](docs/f26-save-recovery.md).
+
+### F28 performance refinements (development)
+
+The collision broad phase skips distant path blocks before the exact moving-target sweep. Original title/dialog pixels and marble scaling are unchanged; compact image storage removes duplicate buffers. Explosion glow contributions are computed at load time. Target cadence remains 40 FPS. See [performance validation](docs/f28-performance.md) and use the existing log analyzer for hardware comparisons.
