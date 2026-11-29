@@ -31,5 +31,14 @@ int main(void){
  assert(!pad_report(&p,"p 8000 0 0 0 0 0 0",1));
  assert(!pad_report(&p,"p 1 0",1));
  assert(p.buttons==0x100);
+ /* Noise between the press and release thresholds must not retrigger. */
+ Pad q={0};pad_mode(&q,1);
+ assert(pad_report(&q,"p 0 0 0 0 0 0 520",1));expect(&q,1,'k',1,K_CENTRE,0);
+ assert(pad_report(&q,"p 0 0 0 0 0 0 490",2));empty(&q,2);
+ assert(pad_report(&q,"p 0 0 0 0 0 0 530",3));empty(&q,3);
+ assert(pad_report(&q,"p 0 0 0 0 0 0 383",4));empty(&q,4);
+ assert(pad_report(&q,"p 0 0 0 0 0 520 520",5));expect(&q,5,'k',1,K_PREV,0);expect(&q,5,'k',1,K_CENTRE,0);
+ assert(pad_report(&q,"p 0 0 0 0 0 490 490",6));empty(&q,6);
+ assert(pad_report(&q,"p 0 0 0 0 0 530 530",7));empty(&q,7);
  return 0;
 }
