@@ -91,7 +91,7 @@ static void mix(int16_t *out, unsigned frames) {
                     chan[c].data = 0;
                     break;
                 }
-                pos -= (uint64_t)len << 16;
+                do {pos -= (uint64_t)len << 16;} while(pos >> 16 >= len);
             }
             int s = (int)d[pos >> 16] - 128;
             acc[2 * f] += s * l;
@@ -172,8 +172,14 @@ static void *mixer(void *unused) {
             if (mono) l = r = (l + r) >> 1;
             buf[i] = (int16_t)(swap ? r : l), buf[i + 1] = (int16_t)(swap ? l : r);
         }
-        long w = snd_pcm_writei(snd.pcm, buf, CHUNK);
-        if (w < 0 && snd_pcm_recover(snd.pcm, (int)w, 1) < 0) usleep(20000);
+        unsigned sent=0;
+        int retries=0;
+        while(sent<CHUNK&&!snd.stop){
+            long w=snd_pcm_writei(snd.pcm,buf+2*sent,CHUNK-sent);
+            if(w>0){sent+=(unsigned)w;retries=0;continue;}
+            if(w<0&&retries++<2&&snd_pcm_recover(snd.pcm,(int)w,1)>=0)continue;
+            usleep(w?20000:1000);break;
+        }
     }
     return 0;
 }
@@ -214,7 +220,7 @@ static void levels(int c, int vol, int pan) {
 }
 
 int snd_play(const Sound *s, int vol, int pan, int loop) {
-    if (!snd.running || !s || !s->data || !s->len || vol <= 0) return -1;
+    if (!snd.running || !s || !s->data || !s->len || s->rate < 8000 || s->rate > 48000 || vol <= 0) return -1;
     pthread_mutex_lock(&lock);
     /* a free channel, else the one nearest its end that isn't looping */
     int pick = -1;

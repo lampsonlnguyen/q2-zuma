@@ -41,7 +41,7 @@ static unsigned random_color(void){return random_draw()%stage_colors;}
 static int le16s(const uint8_t *p){unsigned v=p[0]|((unsigned)p[1]<<8);return v>=32768?(int)v-65536:(int)v;}
 /* Original PCM effects converted once to the unsigned mono format of the
  * Challenger Deep mixer. Keep sample storage alive until all channels stop. */
-enum { FIRE, SWAP, CLICK, MATCH, CLEAR, BUTTON, WARNING, SFX_SLOW, SFX_REVERSE, SFX_ACCURACY, SFX_BOMB, SFX_CHAIN, SFX_LAND, SFX_ROLL, SFX_GAP, SFX_JEWEL, SFX_COIN, SFX_VANISH, SFX_EXTRA_LIFE, EFFECT_COUNT };
+enum { FIRE, SWAP, CLICK, MATCH, CLEAR, BUTTON, WARNING, SFX_SLOW, SFX_REVERSE, SFX_ACCURACY, SFX_BOMB, SFX_CHAIN, SFX_LAND, SFX_ROLL, SFX_GAP, SFX_JEWEL, SFX_COIN, SFX_VANISH, SFX_EXTRA_LIFE, SFX_CHIME1, SFX_CHIME2, SFX_CHIME3, SFX_CHIME4, SFX_CHIME5, EFFECT_COUNT };
 static Sound effects[EFFECT_COUNT];
 static unsigned sfx_volume=80,ambience_volume=35,music_volume=50,master_volume=100;
 /* Q2 audio=1 stops system music. Auto therefore uses the game's tracks. */
@@ -79,10 +79,12 @@ static void load_effects(Zip *z){
  "audio/zuma_ballsdestroyed1.wav","audio/zuma_endoflevelpop1.wav",
  "audio/zuma_button1.wav","audio/zuma_warning1.wav",
  "audio/zuma_slowdown1.wav","audio/zuma_reverse1.wav","audio/zuma_accuracy3.wav",
- "audio/zuma_bombexplode.wav","audio/zuma_chain1.wav","audio/zuma_frogland2.wav","audio/zuma_rolling.wav","audio/zuma_gapbonus1.wav","audio/zuma_jewelappear.wav","audio/zuma_coingrab.wav","audio/zuma_gemvanishes.wav","audio/zuma_extralife.wav"};
+ "audio/zuma_bombexplode.wav","audio/zuma_chain1.wav","audio/zuma_frogland2.wav","audio/zuma_rolling.wav","audio/zuma_gapbonus1.wav","audio/zuma_jewelappear.wav","audio/zuma_coingrab.wav","audio/zuma_gemvanishes.wav","audio/zuma_extralife.wav",
+ "audio/zuma_chime1.wav","audio/zuma_chime2.wav","audio/zuma_chime3.wav","audio/zuma_chime4.wav","audio/zuma_chime5.wav"};
+ unsigned loaded_effects=0;
  for(int i=0;i<EFFECT_COUNT;i++){
   unsigned n=0;uint8_t *p=zip_read(z,names[i],&n);
-  if(!p)continue;
+  if(!p){logf_("Sound effect missing: %s",names[i]);continue;}
   unsigned rate=0,ch=0,bytes=0;const uint8_t *samples=0;
   if(n>=12&&!memcmp(p,"RIFF",4)&&!memcmp(p+8,"WAVE",4)){
    for(unsigned off=12;off<=n&&n-off>=8;){
@@ -107,12 +109,14 @@ static void load_effects(Zip *z){
       if(ch==2)v=(v+pcm16(samples+j*4+2))/2;
       mono[j]=(uint8_t)((v+32768)/256);
      }
-     effects[i]=(Sound){mono,frames,rate};
+     effects[i]=(Sound){mono,frames,rate};loaded_effects++;
     }
    }
   }
+  if(!effects[i].data)logf_("Sound effect unavailable: %s",names[i]);
   free(p);
  }
+ logf_("Original sound effects: %u/%u loaded",loaded_effects,(unsigned)EFFECT_COUNT);
 }
 static int audio_gain(unsigned v){return (int)(256u*v*master_volume/10000u);}
 static void effect(int i){if(effects[i].data&&sfx_volume)snd_play(&effects[i],audio_gain(sfx_volume),0,0);}
@@ -124,6 +128,7 @@ static void ambience_start(void){ambience_stop();if(ambience_volume&&effects[SFX
 static pthread_t music_thread;
 static pthread_mutex_t music_lock=PTHREAD_MUTEX_INITIALIZER;
 static int music_pending,music_ready,music_cached=-1,music_requested=-1,music_desired=0,music_paused=0;
+static int music_active,music_scene=-1,music_failed=-1;
 static Sound music_result;
 static const char *const music_names[]={"m1","m2","m4","m5","m6"};
 static void *music_worker(void *unused){
@@ -136,9 +141,13 @@ static void *music_worker(void *unused){
  pthread_mutex_unlock(&music_lock);
  return 0;
 }
-static void music_stop(void){
+static void music_silence(void){
  if(music_channel>=0)snd_stop(music_channel);
  music_channel=-1;
+}
+static void music_stop(void){
+ music_active=0;
+ music_silence();
 }
 static void music_join(void){
  if(!music_pending)return;
@@ -152,7 +161,8 @@ static void music_join(void){
  * because a menu button selected another track. Only one decode can run. */
 static int music_enabled(void){return music_source!=MUSIC_OFF&&snd_on();}
 static void music_begin(void){
- if(!music_enabled()||music_pending)return;
+ if(!music_active||!music_enabled()||music_pending||music_paused||
+    !audio_gain(music_volume)||music_failed==music_desired)return;
  if(music_cached==music_desired&&music.data){
   if(music_channel<0&&!music_paused&&audio_gain(music_volume)>0)
    music_channel=snd_play(&music,audio_gain(music_volume),0,1);
@@ -161,7 +171,7 @@ static void music_begin(void){
  free((void *)music.data);music=(Sound){0};music_cached=-1;
  music_requested=music_desired;
  music_pending=!pthread_create(&music_thread,0,music_worker,0);
- if(!music_pending)logf_("Music: worker creation failed");
+ if(!music_pending){music_failed=music_desired;logf_("Music: worker creation failed");}
 }
 static void music_poll(void){
  if(!music_pending)return;
@@ -170,18 +180,25 @@ static void music_poll(void){
  pthread_mutex_unlock(&music_lock);
  if(!ready)return;
  music_join();
- if(music_enabled()&&music_requested!=music_desired){music_begin();return;}
- if(music_enabled()&&music.data&&!music_paused)
-  music_channel=snd_play(&music,audio_gain(music_volume),0,1);
+ if(!music.data)music_failed=music_requested;
+ else if(music_failed==music_requested)music_failed=-1;
+ /* Stopped, paused, muted or disabled scenes cannot restart from a late decode. */
+ music_begin();
 }
-static void music_start(unsigned track){
- music_stop();
- music_desired=(int)(track%5);
- music_paused=0;
+static void music_start(unsigned scene){
+ if(music_scene!=(int)scene){
+  music_silence();music_scene=(int)scene;
+  music_desired=(int)(scene%5);music_failed=-1;
+ }
+ music_active=1;
+ music_begin();
+}
+static void music_select(unsigned track){
+ music_silence();music_desired=(int)(track%5);music_failed=-1;
  music_begin();
 }
 static void music_apply(void){
- if(!music_enabled()){music_stop();return;}
+ if(!music_active||!music_enabled()){music_silence();return;}
  if(music_channel>=0){
   snd_set(music_channel,audio_gain(music_volume),0);
   snd_pause(music_channel,music_paused);
@@ -194,14 +211,14 @@ static int music_menu_key(int key){
   music_paused=!music_paused;music_apply();return 1;
  }
  if(key==K_PREV||key==K_NEXT){
-  if(music_enabled())music_start((unsigned)((music_desired+(key==K_PREV?4:1))%5));
+  if(music_enabled())music_select((unsigned)((music_desired+(key==K_PREV?4:1))%5));
   return 1;
  }
  return 0;
 }
 static void music_release(void){
  music_stop();music_join();
- free((void *)music.data);music=(Sound){0};music_cached=-1;
+ free((void *)music.data);music=(Sound){0};music_cached=-1;music_failed=-1;music_scene=-1;
 }
 static void release_effects(void){
  music_release();ambience_stop();snd_stop_all();
@@ -1033,6 +1050,7 @@ static void victory_screen(unsigned score){
  uint64_t start=now_us();
  int previous=-1;
  while(!quit_asked()){
+  music_poll();
   unsigned elapsed=(unsigned)(now_us()-start);
   int phase=elapsed<600000u?0:elapsed<1200000u?1:2;
   if(phase!=previous){
@@ -1102,6 +1120,7 @@ static int choice(const char *title,const char *const *rows,int n){return choice
 static int pick_stage(Zip *z){
  unsigned temple=stages[0].id/10,index=0;int wheel=0,dirty=1;
  while(!quit_asked()){
+  music_poll();
   if(dirty){
    if(!load(z,(int)index))return -1;
    memcpy(fb,bg,sizeof bg);darken(80);
@@ -1147,7 +1166,7 @@ static void audio_options(void){
   int pick=choice("AUDIO SETTINGS",choices,4);
   if(pick<0||pick==3)return;
   if(pick==2){static const char *const back[]={"USE Q2 POD SETTINGS","BACK"};choice("BRIGHTNESS",back,2);continue;}
-  if(pick==0){static const char *const source[]={"AUTO","OFF","ON","BACK"};int v=choice_at("GAME MUSIC",source,4,(int)music_source);if(v>=0&&v<3){music_source=(unsigned)v;music_paused=0;settings_save();music_apply();}continue;}
+  if(pick==0){static const char *const source[]={"AUTO","OFF","ON","BACK"};int v=choice_at("GAME MUSIC",source,4,(int)music_source);if(v>=0&&v<3){music_source=(unsigned)v;music_paused=0;music_failed=-1;settings_save();music_apply();}continue;}
   int v=choice_at("EFFECTS VOLUME",volumes,6,dialog_volume_index(sfx_volume));
   if(v>=0&&v<5){sfx_volume=values[v];settings_save();effect(BUTTON);}
  }
@@ -1163,6 +1182,7 @@ static void help_screen(void){
  };
  int page=0,wheel=0,dirty=1;
  while(!quit_asked()){
+  music_poll();
   if(dirty){
    dialog_panel();
    hud_blit(instructions_art,240,21,67,77,240,21,240);
@@ -1213,6 +1233,7 @@ static void gameover_screen(unsigned score,unsigned best){
  dialog_button(2,187,238,1);
  present(fb);
  while(!quit_asked()){
+  music_poll();
   int k,a,b,c;
   while(next_event(&k,&a,&b,&c)){
    if((k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))||
@@ -1240,6 +1261,7 @@ static int title_screen(Zip *z,Progress *p){
 }
 static void wait_key(void){
  while(!quit_asked()){
+  music_poll();
   int k,a,b,c;
   while(next_event(&k,&a,&b,&c)){
    if(k=='k'&&a&&(b==K_RETURN||b==K_CENTRE))return;
@@ -1553,6 +1575,10 @@ int game_main(void){
        int direct=match_center[active_track]>=0;
        unsigned combo=direct?match_combo[active_track]:1;
        if(combo>1)effect(SFX_CHAIN);
+       if(direct&&chain->streak_bonus){
+        unsigned tier=streak>5?streak-5:0;if(tier>4)tier=4;
+        effect(SFX_CHIME1+(int)tier);
+       }
        unsigned points_earned=zuma_match_points((unsigned)n,combo,direct&&chain->pending_gap)+(direct?chain->streak_bonus:0);
        destroyed_points+=points_earned;
        if(direct&&chain->pending_gap)effect(SFX_GAP);

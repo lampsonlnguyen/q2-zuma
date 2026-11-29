@@ -29,6 +29,12 @@ int main(void){
  mix(out,1);
  assert(out[0]==127*64);
  snd_stop_all();
+ Sound tiny={samples,1,48000};
+ int tiny_ch=snd_play(&tiny,256,0,1);assert(tiny_ch>=0);
+ mix(out,CHUNK);
+ for(unsigned i=0;i<2*CHUNK;i++)assert(out[i]==127*128);
+ snd_stop_all();
+ Sound invalid={samples,1,0};assert(snd_play(&invalid,256,0,1)<0);
  mix(out,1);
  assert(out[0]==0&&out[1]==0);
  return 0;
