@@ -2,6 +2,7 @@
 #include "ps.h"
 #include "ro.h"
 #include "chain.h"
+#include "frog.h"
 #include "track.h"
 #include "scoring.h"
 #include "music.h"
@@ -317,7 +318,9 @@ static int covered(float d){return d>=0&&hidden[active_track][clampi((int)d,0,pn
 static P pos(float d){return chain_track_point(path[active_track],pn[active_track],d);}
 static uint32_t marble_frames[6][10][17*17];
 static int marble_ready;
-static uint32_t frog_art[6][52*52],skull_art[8][44*44],skull_ring[44*44];
+static uint32_t frog_art[FROG_POSES][52*52],skull_art[8][44*44],skull_ring[44*44];
+static uint32_t aim_dot[6][7*7];
+static int aim_ready;
 static int skull_ring_ready;
 static unsigned frog_frames,skull_frames;
 static int frog_ready,skull_ready;
@@ -327,14 +330,24 @@ static void load_marbles(Zip *z){
  marble_ready=p&&ro_get(p,n,"aBST",9,&bank);
  for(unsigned c=0;c<6&&marble_ready;c++)for(unsigned f=0;f<10;f++)
   if(!ro_sprite(bank,base[c]+f,marble_frames[c][f],17*17,&w,&h)||w!=17||h!=17){marble_ready=0;break;}
+ /* Original 7x7 bright dots, color order matched to the marble atlas. */
+ static const unsigned dot_id[]={363,364,367,365,366,368};
+ aim_ready=p&&ro_get(p,n,"aBST",9,&bank);
+ for(unsigned i=0;i<6&&aim_ready;i++)
+  aim_ready=ro_sprite(bank,dot_id[i],aim_dot[i],49,&w,&h)&&w==7&&h==7;
  frog_ready=p&&ro_get(p,n,"aBST",11,&bank)&&ro_sprite(bank,347,frog_art[0],52*52,&w,&h)&&w==52&&h==52;
  frog_frames=frog_ready?1:0;
- if(frog_ready)for(unsigned i=1;i<6;i++){
+ /* 348/349 are eye overlays, 350 the lip, 351 the tongue.
+  * 352 is a small corner fragment, not a complete firing pose. */
+ if(frog_ready)for(unsigned i=1;i<FROG_POSES;i++){
   if(!ro_sprite(bank,347+i,frog_art[i],52*52,&w,&h)||w!=52||h!=52)break;
-  /* Sparse animation patches over the full base sprite. */
-  for(unsigned j=0;j<52*52;j++)if(!(frog_art[i][j]>>24))frog_art[i][j]=frog_art[0][j];
+  /* Keep the eye overlay in its face region; 348 also has a stray
+   * colored pixel below the eyes in the original resource. */
+  if(i==FROG_HALF)for(unsigned j=31*52;j<52*52;j++)frog_art[i][j]=0;
+  frog_compose(frog_art[i],frog_art[0],frog_art[i],52*52);
   frog_frames++;
  }
+ logf_("Original aiming dots: %s",aim_ready?"loaded":"unavailable");
  skull_ready=p&&ro_get(p,n,"aBST",5,&bank)&&ro_sprite(bank,419,skull_art[0],44*44,&w,&h)&&w==44&&h==44;
  skull_ring_ready=skull_ready&&ro_sprite(bank,418,skull_ring,44*44,&w,&h)&&w==44&&h==44;
  skull_frames=skull_ready?1:0;
@@ -416,7 +429,7 @@ static void rotated_art(const uint32_t *src,int size,int cx,int cy,float angle){
    float sy=-sn*(-radius)+cs*y+size*0.5f;
    for(int x=-radius;x<=radius;x++,sx+=cs,sy-=sn){
     int ix=(int)sx,iy=(int)sy;
-    if(ix>=0&&iy>=0&&ix<size&&iy<size)slot->px[(y+radius)*side+x+radius]=src[iy*size+ix];
+    if(sx>=0&&sy>=0&&ix>=0&&iy>=0&&ix<size&&iy<size)slot->px[(y+radius)*side+x+radius]=src[iy*size+ix];
    }
   }
   slot->source=src;slot->angle=key;
@@ -496,6 +509,30 @@ static void draw_bursts(void){
 /* Native HUD and checkpoint format; no proprietary artwork is embedded. */
 typedef struct {unsigned level,score,lives,best,life_milestone;} Progress;
 struct Chain {unsigned char balls[MAX_BALL],power[MAX_BALL];int count;float head,dist[MAX_BALL],offset[MAX_BALL],power_life[MAX_BALL];unsigned spawned,combo,streak_bonus;float insert_delay;int pending_gap;};
+/* Preview the first currently visible contact, using the same muzzle and
+ * collision radius as the shot. This is a guide, not a future trajectory. */
+static float guide_limit(const struct Chain *chains,P start,P direction){
+ float limit=FROG_GUIDE_RANGE;
+ for(int t=0;t<tracks;t++){
+  const struct Chain *chain=&chains[t];
+  for(int j=0;j<chain->count;j++){
+   float d=chain->dist[j]+chain->offset[j];
+   if(!chain_track_visible(hidden[t],pn[t],d))continue;
+   P target=chain_track_point(path[t],pn[t],d);
+   limit=frog_guide_hit(start,direction,target,limit);
+  }
+ }
+ return limit;
+}
+static void draw_guide(const struct Chain *chains,P start,P direction,int color){
+ float limit=guide_limit(chains,start,direction);
+ for(int d=7;d<limit;d+=6){
+  int x=(int)(start.x+direction.x*d),y=(int)(start.y+direction.y*d);
+  if(x<ORIGINAL_X+3||x>=ORIGINAL_X+ORIGINAL_W-3||y<ORIGINAL_Y+3||y>=ORIGINAL_Y+ORIGINAL_H-3)break;
+  if(aim_ready&&color>=0&&color<6)rgba_blit(aim_dot[color],7,7,x-3,y-3);
+  else disc(x,y,1,0xffffff,200);
+ }
+}
 static unsigned remaining_colors(const struct Chain *chains,int count){
  unsigned mask=0;
  for(int t=0;t<count;t++)mask|=chain_color_mask(chains[t].balls,chains[t].count,stage_colors);
@@ -1258,7 +1295,7 @@ int game_main(void){
      if(paused)break;
      if(b==K_PLAY){paused=1;break;}
      if(b==K_PREV||b==K_NEXT){int t=loaded;loaded=next;next=t;effect(SWAP);}
-     if(b==K_CENTRE){if(paused)paused=0;else if(!shot){shot=1;gap_shot=0;fire_age=0;projectile=frog;float shot_speed=zuma_shot_speed(accuracy>0);vel=(P){fcos(angle)*shot_speed,fsin(angle)*shot_speed};sc=loaded;loaded=next;next=ammo_color(zuma?remaining_colors(chains,tracks):0);effect(FIRE);}}
+     if(b==K_CENTRE){if(paused)paused=0;else if(!shot){shot=1;gap_shot=0;fire_age=0;projectile=frog_muzzle(frog,fcos(angle),fsin(angle));float shot_speed=zuma_shot_speed(accuracy>0);vel=(P){fcos(angle)*shot_speed,fsin(angle)*shot_speed};sc=loaded;loaded=next;next=ammo_color(zuma?remaining_colors(chains,tracks):0);effect(FIRE);}}
     }
     if(k=='t'&&a=='d')angle=fatan2(c-frog.y,b-frog.x);
    }
@@ -1534,15 +1571,17 @@ int game_main(void){
     for(int i=chain->count-1;i>=0;i--){float distance=chain->dist[i]+chain->offset[i];if(distance<0||covered(distance))continue;P p=pos(distance);roll_frame=(unsigned)(distance/2);marble_shadow((int)p.x,(int)p.y);if(power_ready&&chain->power[i])rgba_blit(scaled_power[chain->balls[i]][chain->power[i]-1],20,20,(int)p.x-10,(int)p.y-10);else marble((int)p.x,(int)p.y,chain->balls[i]);}
    }
    int fx=(int)frog.x,fy=(int)frog.y;
-   unsigned ff=fire_age<0.24f?(unsigned)(fire_age/0.24f*frog_frames):0;
-   if(ff>=frog_frames)ff=0;
+   P direction={fcos(angle),fsin(angle)};
+   P mouth=frog_muzzle(frog,direction.x,direction.y);
+   P reserve=frog_muzzle(frog,-direction.x,-direction.y);
+   /* A short blink is independent of the firing sequence. Use the actual
+    * tongue and lip patches for launch/recovery, not the eye frames. */
+   unsigned ff=frog_pose(fire_age,(unsigned)(frame_start%4200000u),frog_frames);
+   if(accuracy>0)draw_guide(chains,mouth,direction,loaded);
    rotated_art(frog_art[ff],52,fx,fy,angle-PI/2);
    roll_frame=0;
-   marble(fx+(int)(fcos(angle)*19),fy+(int)(fsin(angle)*19),loaded);
-   marble(fx-(int)(fcos(angle)*19),fy-(int)(fsin(angle)*19),next);
-   if(accuracy>0){
-    for(int d=30;d<150;d+=12){int x=fx+(int)(fcos(angle)*d),y=fy+(int)(fsin(angle)*d);disc(x,y,1,0xffffff,200);}
-   }
+   if(frog_mouth_loaded(fire_age))marble((int)mouth.x,(int)mouth.y,loaded);
+   marble((int)reserve.x,(int)reserve.y,next);
    if(jewel_life>0){
     unsigned frame=(unsigned)((6-jewel_life)*12)%COIN_FRAMES;
     int x=(int)jewel.x,y=(int)jewel.y;

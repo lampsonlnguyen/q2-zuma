@@ -37,6 +37,7 @@ int main(int argc,char **argv){
  clip_reset();
  assert(load_catalog(z)&&LEVEL_COUNT==76);
  load_marbles(z);assert(marble_ready&&frog_ready&&skull_ready&&skull_ring_ready);
+ assert(frog_frames==FROG_POSES&&aim_ready);
  assert(load_hud(z)&&menu_load(z));
  load_special(z);assert(power_ready&&burst_ready&&shadow_ready&&sparkle_ready&&temple_ready);
  render_cache_init();
