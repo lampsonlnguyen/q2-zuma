@@ -31,8 +31,9 @@ static uint32_t bg[VIEW_W*VIEW_H];
 enum { ORIGINAL_X=11, ORIGINAL_Y=28, ORIGINAL_W=352, ORIGINAL_H=264 };
 static int original_x(int x){return ORIGINAL_X+x*ORIGINAL_W/320;}
 static int original_y(int y){return ORIGINAL_Y+y*ORIGINAL_H/240;}
-static float map_x,map_y;
-static P map_point(float x,float y){return (P){map_x+x*1.1f,map_y+y*1.1f};}
+/* IPG geometry is in full 320x240 canvas coordinates, not plane-local.
+ * Only the background plane receives the decorative frame inset. */
+static P map_point(float x,float y){return (P){ORIGINAL_X+x*(ORIGINAL_W/320.0f),ORIGINAL_Y+y*(ORIGINAL_H/240.0f)};}
 
 static unsigned seed=1234567;
 static int menu_wheel_threshold=28*16;
@@ -301,7 +302,6 @@ static int load(Zip *z,int level){
   int left=(320-(int)w)/2,top=h==221?12:0;
   int x0=original_x(left),y0=original_y(top);
   int dw=original_x(left+(int)w)-x0,dh=original_y(top+(int)h)-y0;
-  map_x=(float)x0;map_y=(float)y0;
   for(int y=0;y<dh;y++)for(int x=0;x<dw;x++)bg[(y+y0)*VIEW_W+x+x0]=pal[pix[(y*h/dh)*w+x*w/dw]];
   frog=map_point(le16s(center.data),le16s(center.data+2));
   /* Original map metadata contains four candidate bonus coordinates.
