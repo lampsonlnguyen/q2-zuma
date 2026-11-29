@@ -201,22 +201,34 @@ void message(const char *title, const char *body) {
 static int sock = -1, pad_sock = -1;
 #define PAD_SOCK "/tmp/q2-devices.pad"
 static Pad pad;
-void input_game(int game){pad_mode(&pad,game);}
+static unsigned physical_burst;
+/* Return a single validated datagram; malformed reports never change state. */
+static int pad_read(void){
+    char msg[96];
+    if(pad_sock<0)return 0;
+    ssize_t n=recv(pad_sock,msg,sizeof msg,MSG_DONTWAIT);
+    if(n<=0)return 0;
+    if(n>=(ssize_t)sizeof msg)return 1;
+    for(ssize_t j=0;j<n;j++)if(!msg[j])return 1;
+    msg[n]=0;
+    pad_report(&pad,msg,now_us());
+    return 1;
+}
+void input_game(int game){
+    if(pad.game==!!game)return;
+    /* Consume queued old-scene reports as state only, before switching.
+     * This keeps held buttons latched and discards their stale actions. */
+    for(int i=0;i<32&&pad_read();i++){}
+    pad_mode(&pad,game);
+    physical_burst=0;
+}
 static int pad_event(int *kind,int *a,int *b,int *c){
     PadEvent e;
     /* Drain pending edges before reading another report; bound malformed or
      * unchanged traffic, and prioritize physical Q2 input in next_event. */
     if(pad.index>=pad.count){
-        char msg[96];
-        for(int i=0;pad_sock>=0&&i<16;i++){
-            ssize_t n=recv(pad_sock,msg,sizeof msg,MSG_DONTWAIT);
-            if(n<=0)break;
-            if(n>=(ssize_t)sizeof msg)continue;
-            int valid=1;for(ssize_t j=0;j<n;j++)if(!msg[j])valid=0;
-            if(!valid)continue;
-            msg[n]=0;
-            if(pad_report(&pad,msg,now_us())&&pad.count)break;
-        }
+        pad.count=pad.index=0;
+        for(int i=0;i<16&&pad_read();i++)if(pad.count)break;
     }
     if(!pad_next(&pad,now_us(),&e))return 0;
     *kind=e.kind;*a=e.a;*b=e.b;*c=e.c;return 1;
@@ -225,22 +237,29 @@ static int pad_event(int *kind,int *a,int *b,int *c){
 int next_event(int *kind, int *a, int *b, int *c) {
     char m[64], ch = 0;
     ssize_t n;
-    while (sock >= 0 && (n = recv(sock, m, sizeof m - 1, MSG_DONTWAIT)) > 0) {
+    /* Physical controls normally win, but sustained wheel traffic must
+     * not starve gamepad edges. Bound malformed physical traffic too. */
+    if(physical_burst>=8){
+        physical_burst=0;
+        if(pad_event(kind,a,b,c))return 1;
+    }
+    for(int i=0; sock>=0&&i<16&&(n=recv(sock,m,sizeof m-1,MSG_DONTWAIT))>0;i++) {
         m[n] = 0;
         int x = 0, y = 0;
         if (sscanf(m, "k %c %d", &ch, &x) == 2 && (ch == 'd' || ch == 'u')) {
             *kind = 'k', *a = ch == 'd', *b = x, *c = 0;
-            return 1;
+            physical_burst++;return 1;
         }
         if (sscanf(m, "t %c %d %d", &ch, &x, &y) == 3 && (ch == 'd' || ch == 'm' || ch == 'u')) {
             *kind = 't', *a = ch, *b = x, *c = y;
-            return 1;
+            physical_burst++;return 1;
         }
         if (sscanf(m, "w %d", &x) == 1) {
             *kind = 'w', *a = x, *b = *c = 0;
-            return 1;
+            physical_burst++;return 1;
         }
     }
+    physical_burst=0;
     return pad_event(kind,a,b,c);
 }
 

@@ -7,7 +7,8 @@ typedef struct {
  unsigned buttons;
  int lx,ly,rx,ry,lt,rt;
  int game,dir;
- uint64_t repeat_at;
+ int left_active,right_active,aim_x,aim_y;
+ uint64_t repeat_at,repeat_until;
  PadEvent pending[8];
  unsigned count,index;
 } Pad;
