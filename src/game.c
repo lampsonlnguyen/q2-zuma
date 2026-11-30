@@ -1325,6 +1325,48 @@ static void wait_key(void){
   sleep_us(20000);
  }
 }
+/* Original-style stone and jade dialog, drawn without any IPG assets.
+ * Keep the recovery instructions available even when the archive is absent. */
+static void ipg_error(int missing){
+ clip_reset();
+ fill(0x18231d);
+ for(int y=24;y<296;y+=24)for(int x=16;x<359;x+=32){
+  int xx=x+((y/24)&1)*16;
+  rect(xx,y,30,22,0x35443a,256);
+  rect_frame(xx,y,30,22,0x52604a,256);
+ }
+ rect(35,43,305,234,0x181b12,256);
+ rect(39,47,297,226,0x9c8658,256);
+ rect(44,52,287,216,0xd0b77d,256);
+ rect(49,57,277,206,0x414a32,256);
+ rect_frame(53,61,269,198,0x8d8255,256);
+ for(int i=0;i<4;i++){
+  int x=(i&1)?317:43,y=(i&2)?253:51;
+  rect(x,y,14,14,0xbba879,256);
+  rect_frame(x,y,14,14,0xe6d2a0,256);
+ }
+ for(int i=0;i<5;i++){
+  static const uint32_t colors[]={0xa52b36,0x285ca3,0xc9a12c,0x397d42,0x883e91};
+  int x=151+i*18;
+  disc(x,76,7,0x191b13,256);
+  disc(x,75,6,colors[i],256);
+  disc(x-2,73,2,0xe4d5a1,180);
+ }
+ ui_label("ZUMA",187,90,3,0xf5d77e);
+ ui_label(missing?"NO ZUMA IPG":"INVALID ZUMA IPG",187,120,2,0xf5d77e);
+ ui_label(missing?"COPY YOUR ORIGINAL GAME":"WRONG OR DAMAGED GAME FILE",187,148,1,0xe9dfba);
+ ui_label("Zuma 1.0.ipg",187,165,2,0xf5d77e);
+ ui_label("INTO THE .zuma FOLDER",187,187,2,0xe9dfba);
+ ui_label("ON YOUR SD CARD",187,205,1,0xe9dfba);
+ if(!missing)ui_label("SEE zuma.log FOR DETAILS",187,220,1,0xe9dfba);
+ rect(146,238,83,24,0x78623d,256);
+ rect(149,241,77,18,0x673b79,256);
+ rect_frame(149,241,77,18,0xd3b9d8,256);
+ ui_label("CLOSE",187,244,2,0xffffff);
+ present(fb);
+ present(fb);
+ wait_key();
+}
 int game_main(void){
  FILE *config=fopen("/mnt/data/config.ini","r");
  int percent=wheel_config(config);
@@ -1332,7 +1374,7 @@ int game_main(void){
  menu_wheel_threshold=wheel_threshold(percent);
  logf_("Menu wheel sensitivity: %d%%",percent);
  Zip *z=zip_open("Zuma 1.0.ipg");
- if(!z){message("ZUMA","Put Zuma 1.0.ipg inside the .zuma folder.");wait_key();return 1;}
+ if(!z){ipg_error(access("Zuma 1.0.ipg",F_OK)!=0);return 1;}
  unsigned splash_size=0;
  uint8_t *splash=zip_read(z,"Zuma.raw.lcd5",&splash_size);
  int splash_ok=splash_draw(splash,splash_size,fb,VIEW_W,VIEW_H);
@@ -1340,13 +1382,13 @@ int game_main(void){
  uint64_t splash_start=now_us();
  if(splash_ok)present(fb);
  else logf_("Original launch image unavailable");
- if(!load_catalog(z)){message("ZUMA","Invalid adventure configuration. See zuma.log.");wait_key();zip_close(z);return 1;}
+ if(!load_catalog(z)){ipg_error(0);zip_close(z);return 1;}
  load_marbles(z);
- if(!marble_ready||!frog_ready||!skull_ready){message("ZUMA","Original gameplay graphics could not be loaded. See zuma.log.");wait_key();zip_close(z);return 1;}
- if(!load_hud(z)){message("ZUMA","Original HUD resources unavailable. See zuma.log.");wait_key();zip_close(z);return 1;}
+ if(!marble_ready||!frog_ready||!skull_ready){ipg_error(0);zip_close(z);return 1;}
+ if(!load_hud(z)){ipg_error(0);zip_close(z);return 1;}
  render_cache_init();load_special(z);
  settings_load();load_effects(z);
- if(!menu_load(z)){message("ZUMA","Original menu resources unavailable. See zuma.log.");wait_key();release_effects();zip_close(z);return 1;}
+ if(!menu_load(z)){ipg_error(0);release_effects();zip_close(z);return 1;}
  /* The recording shows roughly two seconds of the static launch image.
   * Load the actual resources during this interval, not a fabricated animation. */
  while(splash_ok&&!quit_asked()&&now_us()-splash_start<2000000u){
