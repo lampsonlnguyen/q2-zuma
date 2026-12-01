@@ -1,4 +1,4 @@
-# Zuma for Q2 Pod — 1.2.1
+# Zuma for Q2 Pod — 1.2.2
 
 Native C recreation following Carbon-66/Q2-ChallengerDeep (MIT). Uses your own original IPG at runtime; no original game assets are distributed.
 
@@ -20,7 +20,7 @@ Install [Devices](https://github.com/DiamondBond/q2-devices) from the Q2 Pod App
 
 ### Hardware validation
 
-Use [the F19 test matrix](docs/f19-hardware-validation.md) with version 1.2.1. Copy `.zuma/zuma.log` before relaunching and run `python3 tools/analyze_log.py /path/to/zuma.log` for timing statistics.
+Use [the F19 test matrix](docs/f19-hardware-validation.md) with version 1.2.2. Copy `.zuma/zuma.log` before relaunching and run `python3 tools/analyze_log.py /path/to/zuma.log` for timing statistics.
 
 ### Save recovery (F26, Beta 8)
 
@@ -34,6 +34,10 @@ The collision broad phase skips distant path blocks before the exact moving-targ
 
 Run `make check`, `make check-sanitize`, `make`, and `python3 tools/check_package.py dist/q2-zuma.zip`. With your own original archive, also run `make check-ipg IPG="/path/to/Zuma 1.0.ipg"`. See [release readiness](docs/f29-release-readiness.md). The stable release requires device results; CI alone is not evidence of physical compatibility.
 
-### Known limitations in 1.2.1
+### Known limitations in 1.2.2
 
-Exit/save may wait for music decoding; Previous/Next menu navigation, wheel stepping and zero glyph rendering have reported issues. Physical Q2 validation remains outstanding. Beta 6 emulator testing loaded all 76 stages; this does not establish completion or validation of every stage in 1.2.1.
+Exit/save may wait for music decoding; Previous/Next menu navigation, wheel stepping and zero glyph rendering have reported issues. Physical Q2 validation remains outstanding. Beta 6 emulator testing loaded all 76 stages; this does not establish completion or validation of every stage in 1.2.2.
+
+### Wheel sensitivity
+
+Menus and smooth wheel aiming follow Q2 Pod System settings → Controls → Wheel Sensitivity. Default 50% preserves the original aiming speed; touch and Bluetooth aiming are unchanged. Restart Zuma after changing the setting.
