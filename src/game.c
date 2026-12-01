@@ -37,6 +37,7 @@ static P map_point(float x,float y){return (P){ORIGINAL_X+x*(ORIGINAL_W/320.0f),
 
 static unsigned seed=1234567;
 static int menu_wheel_threshold=28*16;
+static int aim_wheel_percent=50;
 static unsigned stage_colors=5;
 static unsigned random_draw(void){seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed;}
 static unsigned random_color(void){return random_draw()%stage_colors;}
@@ -1372,7 +1373,8 @@ int game_main(void){
  int percent=wheel_config(config);
  if(config)fclose(config);
  menu_wheel_threshold=wheel_threshold(percent);
- logf_("Menu wheel sensitivity: %d%%",percent);
+ aim_wheel_percent=percent;
+ logf_("Menu and aim wheel sensitivity: %d%%",percent);
  Zip *z=zip_open("Zuma 1.0.ipg");
  if(!z){ipg_error(access("Zuma 1.0.ipg",F_OK)!=0);return 1;}
  unsigned splash_size=0;
@@ -1466,7 +1468,7 @@ int game_main(void){
    music_poll();
    int k,a,b,c;
    while(next_event(&k,&a,&b,&c)){
-    if(k=='w')angle-=a*TAU/200;
+    if(k=='w'&&a>=-100&&a<=100)angle-=a*TAU/200*(aim_wheel_percent/50.0f);
     if(k=='a')angle=fatan2((float)c,(float)b);
     if(k=='k'&&a){
      if(b==K_RETURN){paused=1;}
