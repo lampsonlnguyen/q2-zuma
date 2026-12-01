@@ -1,9 +1,6 @@
 # Zuma for Q2 Pod
 
-**Latest official release: [1.2.2](https://github.com/lampsonlnguyen/q2-zuma/releases/tag/1.2.2)** · [Download q2-zuma.zip](https://github.com/lampsonlnguyen/q2-zuma/releases/download/1.2.2/q2-zuma.zip)
-
-A native C recreation for Shanling Q2 running [Q2 Pod](https://github.com/DiamondBond/q2-pod), following [Carbon-66/Q2-ChallengerDeep](https://github.com/Carbon-66/Q2-ChallengerDeep) (MIT). Requires your own original Zuma IPG at runtime; no original game assets are distributed.
-
+  
 ## Features
 
 - Adventure catalog with 76 stages across 22 maps, dual tracks and challenge mode.
