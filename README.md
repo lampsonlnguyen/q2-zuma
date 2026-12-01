@@ -1,14 +1,14 @@
-# Zuma for Q2 Pod — 1.2.0-beta.8
+# Zuma for Q2 Pod — 1.2.0
 
 Native C recreation following Carbon-66/Q2-ChallengerDeep (MIT). Uses your own original IPG at runtime; no original game assets are distributed.
 
-Experimental beta: expanded adventure catalog, dual tracks, challenge mode, saves, power-ups, animated sprites, audio controls and on-device music decoding (stock FFmpeg, with optional prepared PCM). Includes themed Help and Game Over screens and Q2 Pod menu wheel sensitivity. Original timing and scoring are approximations; full map and hardware validation remain outstanding.
+Official release: expanded adventure catalog, dual tracks, challenge mode, saves, power-ups, animated sprites, audio controls and on-device music decoding (stock FFmpeg, with optional prepared PCM). Includes themed Help and Game Over screens and Q2 Pod menu wheel sensitivity. Original timing and scoring are approximations; full map and hardware validation remain outstanding.
 
 Build on Ubuntu/WSL: install clang, lld, gcc, make, python3 and zip, then run `make check && make`. Extract the release ZIP to the SD root and place your own `Zuma 1.0.ipg` inside `.zuma`. Open Library > Games > Zuma. For optional music, install ffmpeg and run `python3 tools/prepare_music.py "dist/.zuma/Zuma 1.0.ipg" dist/.zuma` before copying the folder.
 
 Beta 4 includes reconstructed temple transitions and victory credits, revised scoring and extra lives, bomb effects, proportional dialogs, rendering caches, same-map reuse, frame timing diagnostics, and the restored original custom icon set. Beta 5 adds direct Bluetooth gamepad controls through Q2 Devices on Q2 Pod 1.9.6+. Beta 8 includes F21–F29: physics, original animations and cues, save recovery, controller refinements, performance and archive checks. F29 CI passed; native IPG integration and physical testing remain pending.
 
-Beta feedback: include `zuma.log`, firmware version, stage number, music setting and reproduction steps. See `docs/f17-performance.md` for interpreting frame timing. Back up existing save files before upgrading.
+Feedback: include `zuma.log`, firmware version, stage number, music setting and reproduction steps. See `docs/f17-performance.md` for interpreting frame timing. Back up existing save files before upgrading.
 
 ### Q2 Pod shortcut icon
 
@@ -20,7 +20,7 @@ Install [Devices](https://github.com/DiamondBond/q2-devices) from the Q2 Pod App
 
 ### Hardware validation
 
-Use [the F19 test matrix](docs/f19-hardware-validation.md) with Beta 8. Copy `.zuma/zuma.log` before relaunching and run `python3 tools/analyze_log.py /path/to/zuma.log` for timing statistics.
+Use [the F19 test matrix](docs/f19-hardware-validation.md) with version 1.2.0. Copy `.zuma/zuma.log` before relaunching and run `python3 tools/analyze_log.py /path/to/zuma.log` for timing statistics.
 
 ### Save recovery (F26, Beta 8)
 
@@ -33,3 +33,7 @@ The collision broad phase skips distant path blocks before the exact moving-targ
 ### F29 release validation
 
 Run `make check`, `make check-sanitize`, `make`, and `python3 tools/check_package.py dist/q2-zuma.zip`. With your own original archive, also run `make check-ipg IPG="/path/to/Zuma 1.0.ipg"`. See [release readiness](docs/f29-release-readiness.md). The stable release requires device results; CI alone is not evidence of physical compatibility.
+
+### Known limitations in 1.2.0
+
+Exit/save may wait for music decoding; Previous/Next menu navigation, wheel stepping and zero glyph rendering have reported issues. Physical Q2 validation remains outstanding. Beta 6 emulator testing loaded all 76 stages; this does not establish completion or validation of every stage in 1.2.0.
