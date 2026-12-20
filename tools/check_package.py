@@ -11,7 +11,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert set(z.namelist()) == expected and len(z.namelist()) == len(expected)
     manifest = z.read(".zuma/q2app").decode().splitlines()
     assert dict(line.split("=",1) for line in manifest) == {
-        "name":"Zuma", "game":"1", "audio":"1", "needs":"devices"}
+        "name":"Zuma", "game":"1", "audio":"1", "needs":"devices", "relocatable":"1"}
     for name, side in (("icon.png",52),("icon-40.png",40),("pane.png",96)):
         png = z.read(".zuma/"+name)
         assert png[:8] == b"\x89PNG\r\n\x1a\n"
