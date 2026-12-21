@@ -35,6 +35,7 @@ Version 1.2.2 uses Q2 Pod System settings → Controls → Wheel Sensitivity for
 
 ## Recent releases
 
+- **1.2.3:** Works from either app folder: on Q2 Pod 2.0.6+ the App Store can keep Zuma in `.q2/apps/zuma/` (`relocatable=1`); the IPG and saves move with it.
 - **1.2.2:** System wheel sensitivity applied to gameplay aiming.
 - **1.2.1:** Maintenance rebuild and version metadata update.
 - **1.2.0:** First official release in this series, incorporating map alignment changes, themed IPG dialogs, save recovery, Bluetooth controls and performance improvements.
