@@ -1,0 +1,67 @@
+# ภาษาไทย
+off-0	OFF	ปิด
+on-1	ON	เปิด
+auto-2	AUTO	อัตโนมัติ
+volume-3	VOLUME	ระดับเสียง
+game-music-4	GAME MUSIC	เพลงในเกม
+set-effects-volume-5	SET EFFECTS VOLUME	ระดับเสียงเอฟเฟกต์
+effects-volume-6	EFFECTS VOLUME	ระดับเสียงเอฟเฟกต์
+brightness-system-7	BRIGHTNESS (SYSTEM)	ความสว่าง: ระบบ
+brightness-8	BRIGHTNESS	ความสว่าง
+audio-settings-9	AUDIO SETTINGS	การตั้งค่าเสียง
+use-q2-pod-settings-10	USE Q2 POD SETTINGS	ตามการตั้งค่า Q2 Pod
+back-11	BACK	กลับ
+25-percent-12	25 PERCENT	25%
+50-percent-13	50 PERCENT	50%
+75-percent-14	75 PERCENT	75%
+100-percent-15	100 PERCENT	100%
+how-to-play-16	HOW TO PLAY	วิธีเล่น
+controls-17	CONTROLS	การควบคุม
+power-ups-18	POWER UPS	พลังพิเศษ
+scoring-19	SCORING	คะแนน
+match-three-or-more-20	MATCH THREE OR MORE	จับคู่สามลูกขึ้นไป
+of-the-same-colour-21	OF THE SAME COLOUR	ที่สีเดียวกัน
+stop-the-marbles-22	STOP THE MARBLES	หยุดลูกบอล
+reaching-the-skull-23	REACHING THE SKULL	ก่อนถึงหัวกะโหลก
+fill-the-zuma-meter-24	FILL THE ZUMA METER	เติมมาตรวัด Zuma ให้เต็ม
+then-clear-the-track-25	THEN CLEAR THE TRACK	แล้วเคลียร์ราง
+wheel-to-aim-26	WHEEL TO AIM	วงล้อ: เล็ง
+centre-to-shoot-27	CENTRE TO SHOOT	ปุ่มกลาง: ยิง
+previous-next-to-swap-28	PREVIOUS / NEXT TO SWAP	ก่อนหน้า/ถัดไป: สลับ
+touch-to-aim-29	TOUCH TO AIM	แตะ: เล็ง
+return-or-play-to-pause-30	RETURN OR PLAY TO PAUSE	ย้อนกลับ: หยุดชั่วคราว
+accuracy-aim-and-fire-faster-31	ACCURACY: AIM AND FIRE FASTER	แม่นยำ: ยิงได้เร็วขึ้น
+backwards-balls-roll-back-32	BACKWARDS: BALLS ROLL BACK	ถอยหลัง: ลูกบอลกลิ้งกลับ
+bomb-blast-nearby-balls-33	BOMB: BLAST NEARBY BALLS	ระเบิด: ทำลายลูกใกล้เคียง
+slowdown-all-balls-slow-34	SLOWDOWN: ALL BALLS SLOW	ช้าลง: ลูกบอลทุกลูกช้าลง
+matches-earn-points-35	MATCHES EARN POINTS	จับคู่ได้คะแนน
+chain-reactions-add-more-36	CHAIN REACTIONS ADD MORE	ปฏิกิริยาลูกโซ่ได้มากขึ้น
+five-successful-shots-37	FIVE SUCCESSFUL SHOTS	ยิงสำเร็จห้าครั้งติดกัน
+shoot-through-gaps-38	SHOOT THROUGH GAPS	ยิงผ่านช่องว่าง
+hit-golden-coins-39	HIT GOLDEN COINS	ยิงเหรียญทอง
+page-d-4-40	PAGE %d / 4	หน้า %d / 4
+prev-41	PREV	ก่อนหน้า
+final-score-42	FINAL SCORE	คะแนนสุดท้าย
+best-score-43	BEST SCORE	คะแนนดีที่สุด
+scores-44	SCORES	คะแนน
+high-scores-45	HIGH SCORES	คะแนนสูงสุด
+challenge-q2-46	CHALLENGE (Q2)	ความท้าทาย (Q2)
+no-zuma-ipg-47	NO ZUMA IPG	ไม่พบไฟล์เกม
+copy-your-original-game-48	COPY YOUR ORIGINAL GAME	คัดลอกไฟล์เกมต้นฉบับของคุณ
+wrong-or-damaged-game-file-49	WRONG OR DAMAGED GAME FILE	ไฟล์เกมผิดหรือเสียหาย
+on-your-sd-card-50	ON YOUR SD CARD	ไปยังโฟลเดอร์นี้ในการ์ด SD:
+see-zuma-log-for-details-51	SEE zuma.log FOR DETAILS	รายละเอียด: zuma.log
+close-52	CLOSE	ปิด
+pause-53	PAUSE	หยุดชั่วคราว
+continue-game-54	CONTINUE GAME	เล่นต่อ
+options-55	OPTIONS	ตัวเลือก
+abandon-game-56	ABANDON GAME	เลิกเล่นเกมนี้
+exit-save-57	EXIT & SAVE	บันทึกและออก
+keep-playing-58	KEEP PLAYING	เล่นต่อ
+abandon-game-59	ABANDON GAME?	เลิกเล่นเกมนี้ไหม
+level-u-60	LEVEL %u	ด่าน %u
+temple-u-61	TEMPLE %u	วิหาร %u
+temple-of-zukulkan-62	TEMPLE OF ZUKULKAN	วิหาร: Zukulkan
+press-centre-to-enter-63	PRESS CENTRE TO ENTER	ปุ่มกลาง: เริ่ม
+not-enough-memory-64	NOT ENOUGH MEMORY	หน่วยความจำไม่พอ
+close-other-apps-and-try-aga-65	Close other apps and try again.	ปิดแอปอื่นแล้วลองอีกครั้ง

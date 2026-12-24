@@ -1,0 +1,67 @@
+# 简体中文
+off-0	OFF	常亮
+on-1	ON	开
+auto-2	AUTO	自动
+volume-3	VOLUME	音量
+game-music-4	GAME MUSIC	游戏音乐
+set-effects-volume-5	SET EFFECTS VOLUME	音效音量
+effects-volume-6	EFFECTS VOLUME	音效音量
+brightness-system-7	BRIGHTNESS (SYSTEM)	亮度：系统
+brightness-8	BRIGHTNESS	亮度
+audio-settings-9	AUDIO SETTINGS	音频设置
+use-q2-pod-settings-10	USE Q2 POD SETTINGS	使用 Q2 Pod 的设置
+back-11	BACK	返回
+25-percent-12	25 PERCENT	25%
+50-percent-13	50 PERCENT	50%
+75-percent-14	75 PERCENT	75%
+100-percent-15	100 PERCENT	100%
+how-to-play-16	HOW TO PLAY	玩法说明
+controls-17	CONTROLS	控制
+power-ups-18	POWER UPS	道具
+scoring-19	SCORING	得分
+match-three-or-more-20	MATCH THREE OR MORE	将三个或更多
+of-the-same-colour-21	OF THE SAME COLOUR	同色弹珠连在一起
+stop-the-marbles-22	STOP THE MARBLES	在弹珠到达骷髅前
+reaching-the-skull-23	REACHING THE SKULL	将其拦住
+fill-the-zuma-meter-24	FILL THE ZUMA METER	填满祖玛槽，
+then-clear-the-track-25	THEN CLEAR THE TRACK	然后清空轨道
+wheel-to-aim-26	WHEEL TO AIM	滚轮：瞄准
+centre-to-shoot-27	CENTRE TO SHOOT	中键：发射
+previous-next-to-swap-28	PREVIOUS / NEXT TO SWAP	上/下：交换
+touch-to-aim-29	TOUCH TO AIM	触摸：瞄准
+return-or-play-to-pause-30	RETURN OR PLAY TO PAUSE	返回：暂停
+accuracy-aim-and-fire-faster-31	ACCURACY: AIM AND FIRE FASTER	精准：瞄准发射更快
+backwards-balls-roll-back-32	BACKWARDS: BALLS ROLL BACK	后退：弹珠向后滚
+bomb-blast-nearby-balls-33	BOMB: BLAST NEARBY BALLS	炸弹：炸掉附近的弹珠
+slowdown-all-balls-slow-34	SLOWDOWN: ALL BALLS SLOW	减速：所有弹珠变慢
+matches-earn-points-35	MATCHES EARN POINTS	消除即可得分
+chain-reactions-add-more-36	CHAIN REACTIONS ADD MORE	连锁反应得分更多
+five-successful-shots-37	FIVE SUCCESSFUL SHOTS	连续命中五次
+shoot-through-gaps-38	SHOOT THROUGH GAPS	从缝隙中射过
+hit-golden-coins-39	HIT GOLDEN COINS	击中金币
+page-d-4-40	PAGE %d / 4	页 %d / 4
+prev-41	PREV	上一页
+final-score-42	FINAL SCORE	最终得分
+best-score-43	BEST SCORE	最高分
+scores-44	SCORES	得分
+high-scores-45	HIGH SCORES	高分榜
+challenge-q2-46	CHALLENGE (Q2)	挑战 (Q2)
+no-zuma-ipg-47	NO ZUMA IPG	找不到游戏文件
+copy-your-original-game-48	COPY YOUR ORIGINAL GAME	将你自己的原版游戏文件
+wrong-or-damaged-game-file-49	WRONG OR DAMAGED GAME FILE	游戏文件错误或已损坏
+on-your-sd-card-50	ON YOUR SD CARD	复制到 SD 卡的此文件夹：
+see-zuma-log-for-details-51	SEE zuma.log FOR DETAILS	详情：zuma.log
+close-52	CLOSE	关闭
+pause-53	PAUSE	暂停
+continue-game-54	CONTINUE GAME	继续游戏
+options-55	OPTIONS	选项
+abandon-game-56	ABANDON GAME	放弃游戏
+exit-save-57	EXIT & SAVE	保存并退出
+keep-playing-58	KEEP PLAYING	继续玩
+abandon-game-59	ABANDON GAME?	放弃本局游戏？
+level-u-60	LEVEL %u	关卡 %u
+temple-u-61	TEMPLE %u	神庙 %u
+temple-of-zukulkan-62	TEMPLE OF ZUKULKAN	神庙：Zukulkan
+press-centre-to-enter-63	PRESS CENTRE TO ENTER	中键：开始
+not-enough-memory-64	NOT ENOUGH MEMORY	内存不足
+close-other-apps-and-try-aga-65	Close other apps and try again.	请关闭其他应用后重试

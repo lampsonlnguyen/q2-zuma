@@ -1,0 +1,67 @@
+# Suomi
+off-0	OFF	Pois
+on-1	ON	Päällä
+auto-2	AUTO	Auto
+volume-3	VOLUME	Äänenvoimakkuus
+game-music-4	GAME MUSIC	Pelimusiikki
+set-effects-volume-5	SET EFFECTS VOLUME	Tehosteiden voimakkuus
+effects-volume-6	EFFECTS VOLUME	Tehosteiden voimakkuus
+brightness-system-7	BRIGHTNESS (SYSTEM)	Kirkkaus: Järjestelmä
+brightness-8	BRIGHTNESS	Kirkkaus
+audio-settings-9	AUDIO SETTINGS	Ääniasetukset
+use-q2-pod-settings-10	USE Q2 POD SETTINGS	Q2 Podin asetuksista
+back-11	BACK	Takaisin
+25-percent-12	25 PERCENT	25%
+50-percent-13	50 PERCENT	50%
+75-percent-14	75 PERCENT	75%
+100-percent-15	100 PERCENT	100%
+how-to-play-16	HOW TO PLAY	Näin pelataan
+controls-17	CONTROLS	Ohjaus
+power-ups-18	POWER UPS	Tehosteet
+scoring-19	SCORING	Pisteet
+match-three-or-more-20	MATCH THREE OR MORE	Yhdistä kolme tai enemmän
+of-the-same-colour-21	OF THE SAME COLOUR	samaa väriä
+stop-the-marbles-22	STOP THE MARBLES	Pysäytä pallot
+reaching-the-skull-23	REACHING THE SKULL	ennen kalloa
+fill-the-zuma-meter-24	FILL THE ZUMA METER	Täytä Zuma-mittari
+then-clear-the-track-25	THEN CLEAR THE TRACK	ja tyhjennä rata
+wheel-to-aim-26	WHEEL TO AIM	Rulla: tähtää
+centre-to-shoot-27	CENTRE TO SHOOT	Keski: ammu
+previous-next-to-swap-28	PREVIOUS / NEXT TO SWAP	Ed./Seur.: vaihda
+touch-to-aim-29	TOUCH TO AIM	Kosketus: tähtää
+return-or-play-to-pause-30	RETURN OR PLAY TO PAUSE	Paluu: tauko
+accuracy-aim-and-fire-faster-31	ACCURACY: AIM AND FIRE FASTER	Tarkkuus: nopeampi laukaus
+backwards-balls-roll-back-32	BACKWARDS: BALLS ROLL BACK	Taaksepäin: pallot perääntyvät
+bomb-blast-nearby-balls-33	BOMB: BLAST NEARBY BALLS	Pommi: räjäyttää lähipallot
+slowdown-all-balls-slow-34	SLOWDOWN: ALL BALLS SLOW	Hidastus: pallot hidastuvat
+matches-earn-points-35	MATCHES EARN POINTS	Yhdistelmistä saa pisteitä
+chain-reactions-add-more-36	CHAIN REACTIONS ADD MORE	Ketjureaktioista lisää
+five-successful-shots-37	FIVE SUCCESSFUL SHOTS	Osu viisi kertaa peräkkäin
+shoot-through-gaps-38	SHOOT THROUGH GAPS	Ammu aukkojen läpi
+hit-golden-coins-39	HIT GOLDEN COINS	Osu kultakolikoihin
+page-d-4-40	PAGE %d / 4	Sivu %d / 4
+prev-41	PREV	Edellinen
+final-score-42	FINAL SCORE	Lopputulos
+best-score-43	BEST SCORE	Paras tulos
+scores-44	SCORES	Tulokset
+high-scores-45	HIGH SCORES	Parhaat tulokset
+challenge-q2-46	CHALLENGE (Q2)	Haaste (Q2)
+no-zuma-ipg-47	NO ZUMA IPG	Pelitiedostoa ei löydy
+copy-your-original-game-48	COPY YOUR ORIGINAL GAME	Kopioi alkuperäinen pelitiedostosi
+wrong-or-damaged-game-file-49	WRONG OR DAMAGED GAME FILE	Väärä tai viallinen pelitiedosto
+on-your-sd-card-50	ON YOUR SD CARD	tähän SD-kortin kansioon:
+see-zuma-log-for-details-51	SEE zuma.log FOR DETAILS	Tiedot: zuma.log
+close-52	CLOSE	Sulje
+pause-53	PAUSE	Tauko
+continue-game-54	CONTINUE GAME	Jatka peliä
+options-55	OPTIONS	Asetukset
+abandon-game-56	ABANDON GAME	Luovuta peli
+exit-save-57	EXIT & SAVE	Tallenna ja lopeta
+keep-playing-58	KEEP PLAYING	Jatka pelaamista
+abandon-game-59	ABANDON GAME?	Luovutetaanko peli?
+level-u-60	LEVEL %u	Taso %u
+temple-u-61	TEMPLE %u	Temppeli %u
+temple-of-zukulkan-62	TEMPLE OF ZUKULKAN	Temppeli: Zukulkan
+press-centre-to-enter-63	PRESS CENTRE TO ENTER	Keski: aloita
+not-enough-memory-64	NOT ENOUGH MEMORY	Muisti ei riitä
+close-other-apps-and-try-aga-65	Close other apps and try again.	Sulje muut sovellukset ja yritä uudelleen

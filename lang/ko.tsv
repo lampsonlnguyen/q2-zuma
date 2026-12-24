@@ -1,0 +1,67 @@
+# 한국어
+off-0	OFF	끔
+on-1	ON	켬
+auto-2	AUTO	자동
+volume-3	VOLUME	음량
+game-music-4	GAME MUSIC	게임 음악
+set-effects-volume-5	SET EFFECTS VOLUME	효과음 음량
+effects-volume-6	EFFECTS VOLUME	효과음 음량
+brightness-system-7	BRIGHTNESS (SYSTEM)	밝기: 시스템
+brightness-8	BRIGHTNESS	밝기
+audio-settings-9	AUDIO SETTINGS	오디오 설정
+use-q2-pod-settings-10	USE Q2 POD SETTINGS	Q2 Pod 설정 사용
+back-11	BACK	뒤로
+25-percent-12	25 PERCENT	25%
+50-percent-13	50 PERCENT	50%
+75-percent-14	75 PERCENT	75%
+100-percent-15	100 PERCENT	100%
+how-to-play-16	HOW TO PLAY	게임 방법
+controls-17	CONTROLS	컨트롤
+power-ups-18	POWER UPS	파워업
+scoring-19	SCORING	점수
+match-three-or-more-20	MATCH THREE OR MORE	같은 색 구슬을
+of-the-same-colour-21	OF THE SAME COLOUR	세 개 이상 맞추세요
+stop-the-marbles-22	STOP THE MARBLES	해골에 닿기 전에
+reaching-the-skull-23	REACHING THE SKULL	구슬을 멈추세요
+fill-the-zuma-meter-24	FILL THE ZUMA METER	주마 게이지를 채우고
+then-clear-the-track-25	THEN CLEAR THE TRACK	길을 비우세요
+wheel-to-aim-26	WHEEL TO AIM	휠: 조준
+centre-to-shoot-27	CENTRE TO SHOOT	가운데: 발사
+previous-next-to-swap-28	PREVIOUS / NEXT TO SWAP	이전/다음: 바꾸기
+touch-to-aim-29	TOUCH TO AIM	터치: 조준
+return-or-play-to-pause-30	RETURN OR PLAY TO PAUSE	뒤로: 일시정지
+accuracy-aim-and-fire-faster-31	ACCURACY: AIM AND FIRE FASTER	정확도: 더 빠르게 발사
+backwards-balls-roll-back-32	BACKWARDS: BALLS ROLL BACK	후진: 구슬이 뒤로 굴러감
+bomb-blast-nearby-balls-33	BOMB: BLAST NEARBY BALLS	폭탄: 주변 구슬 폭파
+slowdown-all-balls-slow-34	SLOWDOWN: ALL BALLS SLOW	감속: 모든 구슬이 느려짐
+matches-earn-points-35	MATCHES EARN POINTS	맞추면 점수 획득
+chain-reactions-add-more-36	CHAIN REACTIONS ADD MORE	연쇄 반응은 더 많은 점수
+five-successful-shots-37	FIVE SUCCESSFUL SHOTS	다섯 번 연속 성공
+shoot-through-gaps-38	SHOOT THROUGH GAPS	틈새로 쏘기
+hit-golden-coins-39	HIT GOLDEN COINS	금화 맞히기
+page-d-4-40	PAGE %d / 4	페이지 %d / 4
+prev-41	PREV	이전
+final-score-42	FINAL SCORE	최종 점수
+best-score-43	BEST SCORE	최고 점수
+scores-44	SCORES	점수
+high-scores-45	HIGH SCORES	최고 점수
+challenge-q2-46	CHALLENGE (Q2)	도전 (Q2)
+no-zuma-ipg-47	NO ZUMA IPG	게임 파일을 찾을 수 없음
+copy-your-original-game-48	COPY YOUR ORIGINAL GAME	원본 게임 파일을
+wrong-or-damaged-game-file-49	WRONG OR DAMAGED GAME FILE	잘못되거나 손상된 게임 파일
+on-your-sd-card-50	ON YOUR SD CARD	SD 카드의 이 폴더에 복사하세요:
+see-zuma-log-for-details-51	SEE zuma.log FOR DETAILS	자세히: zuma.log
+close-52	CLOSE	닫기
+pause-53	PAUSE	일시정지
+continue-game-54	CONTINUE GAME	게임 계속하기
+options-55	OPTIONS	옵션
+abandon-game-56	ABANDON GAME	게임 포기
+exit-save-57	EXIT & SAVE	저장 후 종료
+keep-playing-58	KEEP PLAYING	계속하기
+abandon-game-59	ABANDON GAME?	이 게임을 포기할까요?
+level-u-60	LEVEL %u	레벨 %u
+temple-u-61	TEMPLE %u	신전 %u
+temple-of-zukulkan-62	TEMPLE OF ZUKULKAN	신전: Zukulkan
+press-centre-to-enter-63	PRESS CENTRE TO ENTER	가운데: 시작
+not-enough-memory-64	NOT ENOUGH MEMORY	메모리 부족
+close-other-apps-and-try-aga-65	Close other apps and try again.	다른 앱을 닫고 다시 시도하세요

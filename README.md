@@ -33,8 +33,13 @@ Back up your existing `.zuma` folder before upgrading.
 
 Version 1.2.2 uses Q2 Pod System settings → Controls → Wheel Sensitivity for menu navigation and smooth frog aiming. The supported range is 10–200% in increments of 10%; 50% preserves the original aiming speed. Restart Zuma after changing the setting. Touch and Bluetooth aiming are unchanged.
 
+## Languages
+
+Zuma shows the language Q2 Pod is set to (System settings → Language), in 33 languages besides English. Pictures with words in your own game file, such as the title menu, stay in English. [lang/README.md](lang/README.md) says how to correct a translation.
+
 ## Recent releases
 
+- **1.3.0:** Menus, help and messages in Q2 Pod's language, 33 besides English.
 - **1.2.3:** Works from either app folder: on Q2 Pod 2.0.6+ the App Store can keep Zuma in `.q2/apps/zuma/` (`relocatable=1`); the IPG and saves move with it.
 - **1.2.2:** System wheel sensitivity applied to gameplay aiming.
 - **1.2.1:** Maintenance rebuild and version metadata update.

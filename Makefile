@@ -1,6 +1,10 @@
 all:
 	sh build.sh
-check:
+check-lang:
+	python3 tools/langpack.py check
+	cc -std=gnu11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc tests/lang_check.c src/q2_lang.c -o /tmp/q2-zuma-lang-check
+	/tmp/q2-zuma-lang-check lang
+check: check-lang
 	cc -Wall -Wextra -Werror -Isrc tests/ro_test.c src/ro.c -o /tmp/q2-zuma-ro-test
 	/tmp/q2-zuma-ro-test
 	cc -Wall -Wextra -Werror -Isrc tests/chain_test.c src/chain.c -lm -o /tmp/q2-zuma-chain-test
@@ -19,7 +23,7 @@ check:
 	/tmp/q2-zuma-resume-test
 	cc -Wall -Wextra -Werror -ffunction-sections -fdata-sections -pthread -Isrc tests/mixer_test.c -Wl,--gc-sections -o /tmp/q2-zuma-mixer-test
 	/tmp/q2-zuma-mixer-test
-	cc -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections -pthread -Isrc tests/native_ipg_test.c src/zip.c src/ro.c src/gfx.c src/track.c src/chain.c src/scoring.c src/splash.c src/reconstruction.c src/dialog.c src/render_fast.c src/frog.c -Wl,--gc-sections -lm -o /tmp/q2-zuma-native-ipg-test
+	cc -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections -pthread -Isrc tests/native_ipg_test.c src/say.c src/q2_lang.c src/zip.c src/ro.c src/gfx.c src/track.c src/chain.c src/scoring.c src/splash.c src/reconstruction.c src/dialog.c src/render_fast.c src/frog.c -Wl,--gc-sections -lm -o /tmp/q2-zuma-native-ipg-test
 	/tmp/q2-zuma-native-ipg-test
 	cc -Wall -Wextra -Werror -Isrc tests/reconstruction_test.c src/reconstruction.c -o /tmp/q2-zuma-reconstruction-test
 	/tmp/q2-zuma-reconstruction-test
@@ -33,9 +37,9 @@ check:
 	PYTHONDONTWRITEBYTECODE=1 python3 tests/analyze_log_test.py
 	cc -Wall -Wextra -Werror -Isrc tests/frog_test.c src/frog.c src/chain.c -lm -o /tmp/q2-zuma-frog-test
 	/tmp/q2-zuma-frog-test
-	cc -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections -pthread -Isrc tests/music_state_test.c -Wl,--gc-sections -o /tmp/q2-zuma-music-state-test
+	cc -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections -pthread -Isrc tests/music_state_test.c src/say.c src/q2_lang.c -Wl,--gc-sections -o /tmp/q2-zuma-music-state-test
 	/tmp/q2-zuma-music-state-test
-	cc -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections -pthread -Isrc tests/save_state_test.c src/resume.c -Wl,--gc-sections -o /tmp/q2-zuma-save-state-test
+	cc -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections -pthread -Isrc tests/save_state_test.c src/say.c src/q2_lang.c src/resume.c -Wl,--gc-sections -o /tmp/q2-zuma-save-state-test
 	/tmp/q2-zuma-save-state-test
 	cc -Wall -Wextra -Werror -pthread -Isrc tests/zip_test.c src/zip.c -o /tmp/q2-zuma-zip-test
 	python3 tests/zip_fixtures.py /tmp/q2-zuma-zip-test
@@ -52,4 +56,4 @@ check-sanitize:
 	/tmp/q2-zuma-render-sanitize
 clean:
 	rm -rf build dist
-.PHONY: all check check-ipg check-sanitize clean
+.PHONY: all check check-lang check-ipg check-sanitize clean

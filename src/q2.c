@@ -29,10 +29,11 @@
 #include <unistd.h>
 
 #include "ps.h"
+#include "say.h"
 #include "render_fast.h"
 #include "pad.h"
 
-#define VERSION "1.2.3"
+#define VERSION "1.3.0"
 #define APP_DIR "/mnt/mmc/.zuma"
 #define INPUT_SOCK "/tmp/q2-zuma.input.sock"
 #define LOG_FILE "zuma.log"
@@ -190,7 +191,9 @@ static void text_frame(unsigned *dst, const char *title, const char *body) {
 
 void message(const char *title, const char *body) {
     static uint32_t frame[VIEW_W * VIEW_H];
-    text_frame((unsigned *)frame, title, body);
+    text_frame((unsigned *)frame, q2l_on() ? "" : title, q2l_on() ? "" : body);
+    say(frame, VIEW_W, VIEW_H, title, VIEW_W / 2, 110, 20, 330, 0xff6ab4, 0xffffffff);
+    say(frame, VIEW_W, VIEW_H, body, VIEW_W / 2, 150, 15, 350, 0xd0d0d8, 0xffffffff);
     present(frame);
     present(frame); /* both pages */
 }
@@ -328,6 +331,7 @@ int main(int argc, char **argv) {
     printf("zuma %s: started in %s, sound %s %s\n", VERSION, dir, argc > 1 ? argv[1] : "-",
            argc > 2 ? argv[2] : "-");
 
+    say_init();
     if (!fb_open()) {
         fprintf(stderr, "No Q2 framebuffer: fd %d, %u x %u, virtual %u, %u bpp, red at %u, line %u, "
                         "%u bytes (errno %d)\n", fbd.fd, fbd.var[0], fbd.var[1], fbd.var[3], fbd.var[6],
@@ -344,7 +348,7 @@ int main(int argc, char **argv) {
         char body[320];
         snprintf(body, sizeof body, "The game needs about %d MB of free memory and only %ld MB is free now.\n\n"
                  "Stop other card apps (Streaming) and try again.", MIN_AVAIL_MB, avail / 1024);
-        message("NOT ENOUGH MEMORY", body);
+        message("NOT ENOUGH MEMORY", q2l_on() ? "Close other apps and try again." : body);
         for (int i = 0; i < 600 && !quit_flag; ++i) usleep(50000);
         cleanup();
         return 0;

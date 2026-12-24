@@ -1,0 +1,67 @@
+# 日本語
+off-0	OFF	オフ
+on-1	ON	オン
+auto-2	AUTO	自動
+volume-3	VOLUME	音量
+game-music-4	GAME MUSIC	ゲーム音楽
+set-effects-volume-5	SET EFFECTS VOLUME	効果音の音量
+effects-volume-6	EFFECTS VOLUME	効果音の音量
+brightness-system-7	BRIGHTNESS (SYSTEM)	明るさ：システム
+brightness-8	BRIGHTNESS	明るさ
+audio-settings-9	AUDIO SETTINGS	オーディオ設定
+use-q2-pod-settings-10	USE Q2 POD SETTINGS	Q2 Podの設定に従う
+back-11	BACK	戻る
+25-percent-12	25 PERCENT	25%
+50-percent-13	50 PERCENT	50%
+75-percent-14	75 PERCENT	75%
+100-percent-15	100 PERCENT	100%
+how-to-play-16	HOW TO PLAY	遊び方
+controls-17	CONTROLS	操作
+power-ups-18	POWER UPS	パワーアップ
+scoring-19	SCORING	得点
+match-three-or-more-20	MATCH THREE OR MORE	同じ色を
+of-the-same-colour-21	OF THE SAME COLOUR	3つ以上そろえる
+stop-the-marbles-22	STOP THE MARBLES	ドクロに届く前に
+reaching-the-skull-23	REACHING THE SKULL	玉を止める
+fill-the-zuma-meter-24	FILL THE ZUMA METER	Zumaメーターをためて
+then-clear-the-track-25	THEN CLEAR THE TRACK	玉をすべて消す
+wheel-to-aim-26	WHEEL TO AIM	ホイール：ねらう
+centre-to-shoot-27	CENTRE TO SHOOT	センター：発射
+previous-next-to-swap-28	PREVIOUS / NEXT TO SWAP	前/次：入れ替え
+touch-to-aim-29	TOUCH TO AIM	タッチ：ねらう
+return-or-play-to-pause-30	RETURN OR PLAY TO PAUSE	戻る：一時停止
+accuracy-aim-and-fire-faster-31	ACCURACY: AIM AND FIRE FASTER	命中：ねらいと発射が速くなる
+backwards-balls-roll-back-32	BACKWARDS: BALLS ROLL BACK	後退：玉が後ろへ転がる
+bomb-blast-nearby-balls-33	BOMB: BLAST NEARBY BALLS	爆弾：近くの玉を吹き飛ばす
+slowdown-all-balls-slow-34	SLOWDOWN: ALL BALLS SLOW	減速：玉の動きが遅くなる
+matches-earn-points-35	MATCHES EARN POINTS	そろえると得点
+chain-reactions-add-more-36	CHAIN REACTIONS ADD MORE	連鎖するとさらに加点
+five-successful-shots-37	FIVE SUCCESSFUL SHOTS	5回連続で成功させる
+shoot-through-gaps-38	SHOOT THROUGH GAPS	すき間を通して撃つ
+hit-golden-coins-39	HIT GOLDEN COINS	金貨に当てる
+page-d-4-40	PAGE %d / 4	ページ %d / 4
+prev-41	PREV	前へ
+final-score-42	FINAL SCORE	最終スコア
+best-score-43	BEST SCORE	ベストスコア
+scores-44	SCORES	スコア
+high-scores-45	HIGH SCORES	ハイスコア
+challenge-q2-46	CHALLENGE (Q2)	チャレンジ (Q2)
+no-zuma-ipg-47	NO ZUMA IPG	ゲームファイルが見つかりません
+copy-your-original-game-48	COPY YOUR ORIGINAL GAME	お持ちの元のゲームファイルを
+wrong-or-damaged-game-file-49	WRONG OR DAMAGED GAME FILE	ゲームファイルが違うか壊れています
+on-your-sd-card-50	ON YOUR SD CARD	SDカードのこのフォルダーにコピー：
+see-zuma-log-for-details-51	SEE zuma.log FOR DETAILS	詳細：zuma.log
+close-52	CLOSE	閉じる
+pause-53	PAUSE	一時停止
+continue-game-54	CONTINUE GAME	ゲームを続ける
+options-55	OPTIONS	オプション
+abandon-game-56	ABANDON GAME	ゲームをやめる
+exit-save-57	EXIT & SAVE	保存して終了
+keep-playing-58	KEEP PLAYING	続ける
+abandon-game-59	ABANDON GAME?	このゲームをやめますか？
+level-u-60	LEVEL %u	レベル %u
+temple-u-61	TEMPLE %u	神殿 %u
+temple-of-zukulkan-62	TEMPLE OF ZUKULKAN	神殿：Zukulkan
+press-centre-to-enter-63	PRESS CENTRE TO ENTER	センター：開始
+not-enough-memory-64	NOT ENOUGH MEMORY	メモリが足りません
+close-other-apps-and-try-aga-65	Close other apps and try again.	他のアプリを閉じて、もう一度お試しください

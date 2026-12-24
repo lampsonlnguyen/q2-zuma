@@ -1,0 +1,67 @@
+# Русский
+off-0	OFF	Выкл.
+on-1	ON	Вкл.
+auto-2	AUTO	Авто
+volume-3	VOLUME	Громкость
+game-music-4	GAME MUSIC	Музыка игры
+set-effects-volume-5	SET EFFECTS VOLUME	Громкость эффектов
+effects-volume-6	EFFECTS VOLUME	Громкость эффектов
+brightness-system-7	BRIGHTNESS (SYSTEM)	Яркость: Система
+brightness-8	BRIGHTNESS	Яркость
+audio-settings-9	AUDIO SETTINGS	Настройки звука
+use-q2-pod-settings-10	USE Q2 POD SETTINGS	Из настроек Q2 Pod
+back-11	BACK	Назад
+25-percent-12	25 PERCENT	25%
+50-percent-13	50 PERCENT	50%
+75-percent-14	75 PERCENT	75%
+100-percent-15	100 PERCENT	100%
+how-to-play-16	HOW TO PLAY	Как играть
+controls-17	CONTROLS	Управление
+power-ups-18	POWER UPS	Бонусы
+scoring-19	SCORING	Очки
+match-three-or-more-20	MATCH THREE OR MORE	Собирайте три и более
+of-the-same-colour-21	OF THE SAME COLOUR	шаров одного цвета
+stop-the-marbles-22	STOP THE MARBLES	Остановите шары
+reaching-the-skull-23	REACHING THE SKULL	перед черепом
+fill-the-zuma-meter-24	FILL THE ZUMA METER	Заполните шкалу Zuma,
+then-clear-the-track-25	THEN CLEAR THE TRACK	затем очистите путь
+wheel-to-aim-26	WHEEL TO AIM	Колесо: целиться
+centre-to-shoot-27	CENTRE TO SHOOT	Центр: выстрел
+previous-next-to-swap-28	PREVIOUS / NEXT TO SWAP	Пред./След.: обмен
+touch-to-aim-29	TOUCH TO AIM	Касание: целиться
+return-or-play-to-pause-30	RETURN OR PLAY TO PAUSE	Назад: пауза
+accuracy-aim-and-fire-faster-31	ACCURACY: AIM AND FIRE FASTER	Точность: быстрый выстрел
+backwards-balls-roll-back-32	BACKWARDS: BALLS ROLL BACK	Назад: шары откатываются
+bomb-blast-nearby-balls-33	BOMB: BLAST NEARBY BALLS	Бомба: взрывает шары рядом
+slowdown-all-balls-slow-34	SLOWDOWN: ALL BALLS SLOW	Замедление: шары медленнее
+matches-earn-points-35	MATCHES EARN POINTS	Совпадения приносят очки
+chain-reactions-add-more-36	CHAIN REACTIONS ADD MORE	Цепочки приносят больше
+five-successful-shots-37	FIVE SUCCESSFUL SHOTS	Пять попаданий подряд
+shoot-through-gaps-38	SHOOT THROUGH GAPS	Стреляйте сквозь щели
+hit-golden-coins-39	HIT GOLDEN COINS	Попадайте в золотые монеты
+page-d-4-40	PAGE %d / 4	Страница %d / 4
+prev-41	PREV	Назад
+final-score-42	FINAL SCORE	Итоговый счёт
+best-score-43	BEST SCORE	Лучший счёт
+scores-44	SCORES	Результаты
+high-scores-45	HIGH SCORES	Рекорды
+challenge-q2-46	CHALLENGE (Q2)	Испытание (Q2)
+no-zuma-ipg-47	NO ZUMA IPG	Файл игры не найден
+copy-your-original-game-48	COPY YOUR ORIGINAL GAME	Скопируйте свой оригинальный файл игры
+wrong-or-damaged-game-file-49	WRONG OR DAMAGED GAME FILE	Неверный или повреждённый файл игры
+on-your-sd-card-50	ON YOUR SD CARD	в эту папку на SD-карте:
+see-zuma-log-for-details-51	SEE zuma.log FOR DETAILS	Подробности: zuma.log
+close-52	CLOSE	Закрыть
+pause-53	PAUSE	Пауза
+continue-game-54	CONTINUE GAME	Продолжить игру
+options-55	OPTIONS	Параметры
+abandon-game-56	ABANDON GAME	Прервать игру
+exit-save-57	EXIT & SAVE	Сохранить и выйти
+keep-playing-58	KEEP PLAYING	Играть дальше
+abandon-game-59	ABANDON GAME?	Прервать эту игру?
+level-u-60	LEVEL %u	Уровень %u
+temple-u-61	TEMPLE %u	Храм %u
+temple-of-zukulkan-62	TEMPLE OF ZUKULKAN	Храм: Zukulkan
+press-centre-to-enter-63	PRESS CENTRE TO ENTER	Центр: начать
+not-enough-memory-64	NOT ENOUGH MEMORY	Не хватает памяти
+close-other-apps-and-try-aga-65	Close other apps and try again.	Закройте другие приложения и повторите

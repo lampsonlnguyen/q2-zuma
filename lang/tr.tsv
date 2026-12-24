@@ -1,0 +1,67 @@
+# Türkçe
+off-0	OFF	Kapalı
+on-1	ON	Açık
+auto-2	AUTO	Otomatik
+volume-3	VOLUME	Ses
+game-music-4	GAME MUSIC	Oyun müziği
+set-effects-volume-5	SET EFFECTS VOLUME	Efekt sesi
+effects-volume-6	EFFECTS VOLUME	Efekt sesi
+brightness-system-7	BRIGHTNESS (SYSTEM)	Parlaklık: Sistem
+brightness-8	BRIGHTNESS	Parlaklık
+audio-settings-9	AUDIO SETTINGS	Ses ayarları
+use-q2-pod-settings-10	USE Q2 POD SETTINGS	Q2 Pod ayarlarından
+back-11	BACK	Geri
+25-percent-12	25 PERCENT	25%
+50-percent-13	50 PERCENT	50%
+75-percent-14	75 PERCENT	75%
+100-percent-15	100 PERCENT	100%
+how-to-play-16	HOW TO PLAY	Nasıl oynanır
+controls-17	CONTROLS	Denetimler
+power-ups-18	POWER UPS	Güçler
+scoring-19	SCORING	Puan
+match-three-or-more-20	MATCH THREE OR MORE	Aynı renkten üç veya
+of-the-same-colour-21	OF THE SAME COLOUR	daha fazlasını eşleştir
+stop-the-marbles-22	STOP THE MARBLES	Topları kafatasından
+reaching-the-skull-23	REACHING THE SKULL	önce durdur
+fill-the-zuma-meter-24	FILL THE ZUMA METER	Zuma göstergesini doldur,
+then-clear-the-track-25	THEN CLEAR THE TRACK	sonra yolu temizle
+wheel-to-aim-26	WHEEL TO AIM	Tekerlek: nişan al
+centre-to-shoot-27	CENTRE TO SHOOT	Orta: at
+previous-next-to-swap-28	PREVIOUS / NEXT TO SWAP	Önceki/Sonraki: değiştir
+touch-to-aim-29	TOUCH TO AIM	Dokun: nişan al
+return-or-play-to-pause-30	RETURN OR PLAY TO PAUSE	Geri: duraklat
+accuracy-aim-and-fire-faster-31	ACCURACY: AIM AND FIRE FASTER	İsabet: daha hızlı atış
+backwards-balls-roll-back-32	BACKWARDS: BALLS ROLL BACK	Geri: toplar geri yuvarlanır
+bomb-blast-nearby-balls-33	BOMB: BLAST NEARBY BALLS	Bomba: yakındakileri patlatır
+slowdown-all-balls-slow-34	SLOWDOWN: ALL BALLS SLOW	Yavaşlatma: toplar yavaşlar
+matches-earn-points-35	MATCHES EARN POINTS	Eşleşmeler puan kazandırır
+chain-reactions-add-more-36	CHAIN REACTIONS ADD MORE	Zincirler daha çok kazandırır
+five-successful-shots-37	FIVE SUCCESSFUL SHOTS	Art arda beş isabet
+shoot-through-gaps-38	SHOOT THROUGH GAPS	Boşluklardan at
+hit-golden-coins-39	HIT GOLDEN COINS	Altın paraları vur
+page-d-4-40	PAGE %d / 4	Sayfa %d / 4
+prev-41	PREV	Önceki
+final-score-42	FINAL SCORE	Son puan
+best-score-43	BEST SCORE	En iyi puan
+scores-44	SCORES	Puanlar
+high-scores-45	HIGH SCORES	En yüksek puanlar
+challenge-q2-46	CHALLENGE (Q2)	Meydan okuma (Q2)
+no-zuma-ipg-47	NO ZUMA IPG	Oyun dosyası bulunamadı
+copy-your-original-game-48	COPY YOUR ORIGINAL GAME	Kendi özgün oyun dosyanı
+wrong-or-damaged-game-file-49	WRONG OR DAMAGED GAME FILE	Yanlış veya bozuk oyun dosyası
+on-your-sd-card-50	ON YOUR SD CARD	SD karttaki bu klasöre kopyala:
+see-zuma-log-for-details-51	SEE zuma.log FOR DETAILS	Ayrıntılar: zuma.log
+close-52	CLOSE	Kapat
+pause-53	PAUSE	Duraklat
+continue-game-54	CONTINUE GAME	Oyuna devam et
+options-55	OPTIONS	Seçenekler
+abandon-game-56	ABANDON GAME	Oyunu bırak
+exit-save-57	EXIT & SAVE	Kaydet ve çık
+keep-playing-58	KEEP PLAYING	Oynamaya devam et
+abandon-game-59	ABANDON GAME?	Bu oyun bırakılsın mı?
+level-u-60	LEVEL %u	Seviye %u
+temple-u-61	TEMPLE %u	Tapınak %u
+temple-of-zukulkan-62	TEMPLE OF ZUKULKAN	Tapınak: Zukulkan
+press-centre-to-enter-63	PRESS CENTRE TO ENTER	Orta: başla
+not-enough-memory-64	NOT ENOUGH MEMORY	Yetersiz bellek
+close-other-apps-and-try-aga-65	Close other apps and try again.	Diğer uygulamaları kapatıp yeniden dene

@@ -11,12 +11,14 @@
 #include "resume.h"
 #include "reconstruction.h"
 #include "dialog.h"
+#include "say.h"
 #include "render_fast.h"
 #include <unistd.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+static void dlabel(const char *s,int cx,int y,int max_width,int scale,uint32_t color);
 #define MAX_PATH 4096
 #define MAX_BALL 96
 typedef ChainPoint P;
@@ -908,14 +910,14 @@ static void temple_draw(unsigned temple,int lit){
  }
  int x=original_x(4),y=original_y(218),w=original_x(316)-x,h=original_y(238)-y;
  rect(x,y,w,h,0x23343e,256);rect_frame(x,y,w,h,0xc58d82,256);
- char label[40];snprintf(label,sizeof label,"LEVEL %u",temple);
- dialog_text(fb,VIEW_W,VIEW_H,label,187,original_y(209),150,1,0xffdc78);
- if(temple==1)dialog_text(fb,VIEW_W,VIEW_H,"TEMPLE OF ZUKULKAN",187,original_y(224),280,1,0xffdc78);
+ char label[96];snprintf(label,sizeof label,F("LEVEL %u"),temple);
+ dlabel(label,187,original_y(209),150,1,0xffdc78);
+ if(temple==1)dlabel("TEMPLE OF ZUKULKAN",187,original_y(224),280,1,0xffdc78);
  else{
-  snprintf(label,sizeof label,"TEMPLE %u",temple);
-  dialog_text(fb,VIEW_W,VIEW_H,label,187,original_y(224),280,1,0xffdc78);
+  snprintf(label,sizeof label,F("TEMPLE %u"),temple);
+  dlabel(label,187,original_y(224),280,1,0xffdc78);
  }
- dialog_text(fb,VIEW_W,VIEW_H,"PRESS CENTRE TO ENTER",187,original_y(6),300,1,0xffdc78);
+ dlabel("PRESS CENTRE TO ENTER",187,original_y(6),300,1,0xffdc78);
 }
 /* Returns zero on Back or quit; the caller has already checkpointed the stage. */
 static int temple_intro(unsigned temple){
@@ -1077,6 +1079,7 @@ static void dialog_panel(void){
  hud_blit(dialog_crest,76,68,153,26,68,61,68);
 }
 static void dlabel(const char *s,int cx,int y,int max_width,int scale,uint32_t color){
+ if(say(fb,VIEW_W,VIEW_H,s,cx,scale>1?y:y-1,scale>1?20:max_width>=236?13:11,max_width,color,0x181c12))return;
  dialog_text(fb,VIEW_W,VIEW_H,s,cx,y,max_width,scale,color);
 }
 static void dialog_button(int id,int cx,int y,int selected){
@@ -1088,7 +1091,7 @@ static int button_hit(int cx,int y,int x,int yy){
 static void credits_screen(void){
  dialog_panel();
  hud_blit(credits_art,240,20,67,84,240,20,240);
- dlabel("ZUMA",187,119,236,2,0xffdf7a);
+ dialog_text(fb,VIEW_W,VIEW_H,"ZUMA",187,119,236,2,0xffdf7a);
  dlabel("POPCAP GAMES, INC.",187,148,236,2,0xe9d9a4);
  dlabel("CO-DEVELOPED BY ASTRAWARE",187,175,236,1,0xe9d9a4);
  dlabel("Q2 NATIVE PORT",187,200,236,1,0xe9d9a4);
@@ -1242,7 +1245,7 @@ static void help_screen(void){
   if(dirty){
    dialog_panel();
    hud_blit(instructions_art,240,21,67,77,240,21,240);
-   dlabel(headings[page],187,104,236,1,0xffdd58);
+   dlabel(headings[page],187,q2l_on()?101:104,236,q2l_on()?2:1,0xffdd58);
    if(page==2&&power_ready){
     static const unsigned power_ids[]={ACCURACY,REVERSE,BOMB,SLOW};
     static const char *const descriptions[]={"ACCURACY: AIM AND FIRE FASTER","BACKWARDS: BALLS ROLL BACK","BOMB: BLAST NEARBY BALLS","SLOWDOWN: ALL BALLS SLOW"};
@@ -1250,8 +1253,8 @@ static void help_screen(void){
      hud_blit(power_art[1][power_ids[i]-1],17,17,71,119+i*25,17,17,17);
      dlabel(descriptions[i],202,124+i*25,204,1,0xffdd58);
     }
-   }else for(int i=0;i<6;i++)dlabel(lines[page][i],187,119+i*17,240,2,0xf5d77e);
-   char footer[32];snprintf(footer,sizeof footer,"PAGE %d / 4",page+1);
+   }else for(int i=0;i<6;i++)dlabel(lines[page][i],187,(q2l_on()?122:119)+i*17,240,q2l_on()?1:2,0xf5d77e);
+   char footer[64];snprintf(footer,sizeof footer,F("PAGE %d / 4"),page+1);
    dlabel(footer,187,224,200,1,0xf5d77e);
    if(page>0)dlabel("PREV",92,244,72,1,0xe3ce9c);
    dialog_button(2,187,236,page==3);
@@ -1354,16 +1357,25 @@ static void ipg_error(int missing){
   disc(x-2,73,2,0xe4d5a1,180);
  }
  ui_label("ZUMA",187,90,3,0xf5d77e);
+ if(q2l_on()){
+  dlabel(missing?"NO ZUMA IPG":"WRONG OR DAMAGED GAME FILE",187,113,256,2,0xf5d77e);
+  dlabel("COPY YOUR ORIGINAL GAME",187,138,256,1,0xe9dfba);
+  dlabel("Zuma 1.0.ipg",187,155,256,1,0xf5d77e);
+  dlabel("ON YOUR SD CARD",187,178,256,1,0xe9dfba);
+  dlabel(".zuma",187,195,256,1,0xf5d77e);
+  if(!missing)dlabel("SEE zuma.log FOR DETAILS",187,216,256,1,0xe9dfba);
+ }else{
  ui_label(missing?"NO ZUMA IPG":"INVALID ZUMA IPG",187,120,2,0xf5d77e);
  ui_label(missing?"COPY YOUR ORIGINAL GAME":"WRONG OR DAMAGED GAME FILE",187,148,1,0xe9dfba);
  ui_label("Zuma 1.0.ipg",187,165,2,0xf5d77e);
  ui_label("INTO THE .zuma FOLDER",187,187,2,0xe9dfba);
  ui_label("ON YOUR SD CARD",187,205,1,0xe9dfba);
  if(!missing)ui_label("SEE zuma.log FOR DETAILS",187,220,1,0xe9dfba);
+ }
  rect(146,238,83,24,0x78623d,256);
  rect(149,241,77,18,0x673b79,256);
  rect_frame(149,241,77,18,0xd3b9d8,256);
- ui_label("CLOSE",187,244,2,0xffffff);
+ if(!say(fb,VIEW_W,VIEW_H,"CLOSE",187,244,15,72,0xffffff,0x100b07))ui_label("CLOSE",187,244,2,0xffffff);
  present(fb);
  present(fb);
  wait_key();

@@ -44,5 +44,8 @@ PYTHONDONTWRITEBYTECODE=1 python3 tests/icon_test.py dist/.zuma
 cp card/q2app dist/.zuma/
 cp LICENSE-ChallengerDeep.txt LICENSE dist/.zuma/
 cp card/README.txt dist/.zuma/README.txt
-cd dist && zip -q q2-zuma.zip .zuma/* && cd ..
+python3 tools/langpack.py check
+mkdir dist/.zuma/lang
+cp lang/*.q2l dist/.zuma/lang/
+cd dist && zip -qrD q2-zuma.zip .zuma && cd ..
 echo "built: build/q2-zuma ($(wc -c < build/q2-zuma) bytes), card folder: dist/.zuma"

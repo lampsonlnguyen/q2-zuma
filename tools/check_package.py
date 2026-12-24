@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Validate the exact card ZIP before artifact upload or release."""
+import pathlib
 import struct
 import sys
 import zipfile
@@ -8,6 +9,9 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert z.testzip() is None
     expected = {".zuma/" + n for n in ("q2-zuma", "q2app", "icon.png", "icon-40.png",
                 "pane.png", "README.txt", "LICENSE", "LICENSE-ChallengerDeep.txt")}
+    tables = {p.stem for p in (pathlib.Path(__file__).parent.parent/"lang").glob("*.tsv")}
+    assert len(tables) == 33
+    expected |= {f".zuma/lang/{n}.q2l" for n in tables | {"ascii"}}
     assert set(z.namelist()) == expected and len(z.namelist()) == len(expected)
     manifest = z.read(".zuma/q2app").decode().splitlines()
     assert dict(line.split("=",1) for line in manifest) == {

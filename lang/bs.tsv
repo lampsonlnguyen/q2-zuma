@@ -1,0 +1,67 @@
+# Bosanski
+off-0	OFF	Isklj.
+on-1	ON	Uklj.
+auto-2	AUTO	Auto
+volume-3	VOLUME	Glasnoća
+game-music-4	GAME MUSIC	Muzika igre
+set-effects-volume-5	SET EFFECTS VOLUME	Glasnoća efekata
+effects-volume-6	EFFECTS VOLUME	Glasnoća efekata
+brightness-system-7	BRIGHTNESS (SYSTEM)	Svjetlina: Sistem
+brightness-8	BRIGHTNESS	Svjetlina
+audio-settings-9	AUDIO SETTINGS	Postavke zvuka
+use-q2-pod-settings-10	USE Q2 POD SETTINGS	Iz postavki Q2 Poda
+back-11	BACK	Nazad
+25-percent-12	25 PERCENT	25%
+50-percent-13	50 PERCENT	50%
+75-percent-14	75 PERCENT	75%
+100-percent-15	100 PERCENT	100%
+how-to-play-16	HOW TO PLAY	Kako se igra
+controls-17	CONTROLS	Kontrole
+power-ups-18	POWER UPS	Bonusi
+scoring-19	SCORING	Bodovi
+match-three-or-more-20	MATCH THREE OR MORE	Spoji tri ili više
+of-the-same-colour-21	OF THE SAME COLOUR	iste boje
+stop-the-marbles-22	STOP THE MARBLES	Zaustavi kuglice
+reaching-the-skull-23	REACHING THE SKULL	prije lobanje
+fill-the-zuma-meter-24	FILL THE ZUMA METER	Napuni Zuma mjerač,
+then-clear-the-track-25	THEN CLEAR THE TRACK	pa očisti stazu
+wheel-to-aim-26	WHEEL TO AIM	Točkić: ciljaj
+centre-to-shoot-27	CENTRE TO SHOOT	Sredina: pucaj
+previous-next-to-swap-28	PREVIOUS / NEXT TO SWAP	Preth./Sljed.: zamijeni
+touch-to-aim-29	TOUCH TO AIM	Dodir: ciljaj
+return-or-play-to-pause-30	RETURN OR PLAY TO PAUSE	Nazad: pauza
+accuracy-aim-and-fire-faster-31	ACCURACY: AIM AND FIRE FASTER	Preciznost: brže ciljanje
+backwards-balls-roll-back-32	BACKWARDS: BALLS ROLL BACK	Unazad: kuglice se vraćaju
+bomb-blast-nearby-balls-33	BOMB: BLAST NEARBY BALLS	Bomba: ruši kuglice oko sebe
+slowdown-all-balls-slow-34	SLOWDOWN: ALL BALLS SLOW	Usporenje: kuglice usporavaju
+matches-earn-points-35	MATCHES EARN POINTS	Spajanja donose bodove
+chain-reactions-add-more-36	CHAIN REACTIONS ADD MORE	Lančane reakcije donose više
+five-successful-shots-37	FIVE SUCCESSFUL SHOTS	Pogodi pet puta zaredom
+shoot-through-gaps-38	SHOOT THROUGH GAPS	Pucaj kroz praznine
+hit-golden-coins-39	HIT GOLDEN COINS	Pogodi zlatnike
+page-d-4-40	PAGE %d / 4	Stranica %d / 4
+prev-41	PREV	Prethodno
+final-score-42	FINAL SCORE	Konačan rezultat
+best-score-43	BEST SCORE	Najbolji rezultat
+scores-44	SCORES	Rezultati
+high-scores-45	HIGH SCORES	Najbolji rezultati
+challenge-q2-46	CHALLENGE (Q2)	Izazov (Q2)
+no-zuma-ipg-47	NO ZUMA IPG	Datoteka igre nije nađena
+copy-your-original-game-48	COPY YOUR ORIGINAL GAME	Kopiraj svoju originalnu datoteku igre
+wrong-or-damaged-game-file-49	WRONG OR DAMAGED GAME FILE	Pogrešna ili oštećena datoteka igre
+on-your-sd-card-50	ON YOUR SD CARD	u ovu fasciklu na SD kartici:
+see-zuma-log-for-details-51	SEE zuma.log FOR DETAILS	Detalji: zuma.log
+close-52	CLOSE	Zatvori
+pause-53	PAUSE	Pauza
+continue-game-54	CONTINUE GAME	Nastavi igru
+options-55	OPTIONS	Opcije
+abandon-game-56	ABANDON GAME	Napusti igru
+exit-save-57	EXIT & SAVE	Sačuvaj i izađi
+keep-playing-58	KEEP PLAYING	Nastavi igrati
+abandon-game-59	ABANDON GAME?	Napustiti ovu igru?
+level-u-60	LEVEL %u	Nivo %u
+temple-u-61	TEMPLE %u	Hram %u
+temple-of-zukulkan-62	TEMPLE OF ZUKULKAN	Hram: Zukulkan
+press-centre-to-enter-63	PRESS CENTRE TO ENTER	Sredina: počni
+not-enough-memory-64	NOT ENOUGH MEMORY	Nema dovoljno memorije
+close-other-apps-and-try-aga-65	Close other apps and try again.	Zatvori druge aplikacije i pokušaj ponovo
